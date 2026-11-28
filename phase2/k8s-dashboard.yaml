@@ -1,0 +1,185 @@
+# GreenOps Dashboard Kubernetes Manifests
+# Apply: kubectl apply -f phase2/k8s-dashboard.yaml
+
+---
+# Namespace (if not exists)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: greenops
+  labels:
+    name: greenops
+
+---
+# Secrets for API keys (create with real values)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: greenops-secrets
+  namespace: greenops
+type: Opaque
+stringData:
+  # Get from https://www.watttime.org/api-documentation/
+  watttime-username: "your-watttime-username"
+  watttime-password: "your-watttime-password"
+  # Optional: Electricity Maps token
+  electricity-maps-token: ""
+  # API keys for authentication
+  api-teacher-key: "teacher-demo-key-2024"
+  api-student-key: "student-demo-key-2024"
+
+---
+# Dashboard Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greenops-dashboard
+  namespace: greenops
+  labels:
+    app: greenops-dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: greenops-dashboard
+  template:
+    metadata:
+      labels:
+        app: greenops-dashboard
+    spec:
+      containers:
+      - name: dashboard
+        image: ghcr.io/sahiln75/greenops-dashboard:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8502
+          name: http
+        env:
+        - name: WATTTIME_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: greenops-secrets
+              key: watttime-username
+              optional: true
+        - name: WATTTIME_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: greenops-secrets
+              key: watttime-password
+              optional: true
+        - name: ELECTRICITY_MAPS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: greenops-secrets
+              key: electricity-maps-token
+              optional: true
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /_stcore/health
+            port: 8502
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /_stcore/health
+            port: 8502
+          initialDelaySeconds: 10
+          periodSeconds: 10
+      # Service account for K8s API access (if dashboard needs it)
+      serviceAccountName: greenops-dashboard
+
+---
+# Dashboard Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: greenops-dashboard
+  namespace: greenops
+  labels:
+    app: greenops-dashboard
+spec:
+  selector:
+    app: greenops-dashboard
+  ports:
+  - name: http
+    port: 8502
+    targetPort: 8502
+    protocol: TCP
+  type: ClusterIP
+
+---
+# ServiceAccount for dashboard (if it needs K8s API access)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: greenops-dashboard
+  namespace: greenops
+
+---
+# Role for dashboard to read cluster info
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: greenops-dashboard-reader
+  namespace: greenops
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "nodes", "namespaces", "deployments"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["metrics.k8s.io"]
+  resources: ["pods", "nodes"]
+  verbs: ["get", "list"]
+
+---
+# RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: greenops-dashboard-reader-binding
+  namespace: greenops
+subjects:
+- kind: ServiceAccount
+  name: greenops-dashboard
+  namespace: greenops
+roleRef:
+  kind: Role
+  name: greenops-dashboard-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# HorizontalPodAutoscaler (optional)
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: greenops-dashboard-hpa
+  namespace: greenops
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: greenops-dashboard
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80

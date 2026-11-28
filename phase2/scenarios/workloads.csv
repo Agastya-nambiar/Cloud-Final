@@ -1,0 +1,5 @@
+workload_id,release_slot,duration_slots,deadline_slot,average_power_w,flexible
+batch-a,0,2,8,75,true
+batch-b,1,3,12,110,true
+critical-api,0,2,3,45,false
+batch-c,5,2,18,90,true
