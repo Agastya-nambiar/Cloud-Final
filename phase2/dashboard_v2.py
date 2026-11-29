@@ -41,7 +41,7 @@ st.set_page_config(
 
 # ── Sidebar configuration ───────────────────────────────────────────────────
 st.sidebar.title("🌱 GreenOps v2")
-st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling • K3s on t3.micro")
+st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling • K3s on t3.small")
 
 # Data source selection
 data_source = st.sidebar.selectbox(
@@ -63,7 +63,7 @@ w_wait = st.sidebar.slider("Queue wait weight", 0.0, 1.0, 0.1, 0.05)
 
 # Hardware config
 st.sidebar.divider()
-st.sidebar.subheader("Hardware (t3.micro)")
+st.sidebar.subheader("Hardware (t3.small)")
 pue = st.sidebar.number_input("PUE", 1.0, 2.0, 1.15, 0.01)
 cpu_embodied = st.sidebar.number_input("CPU embodied (kgCO2eq)", 50.0, 500.0, 150.0, 10.0)
 
@@ -454,5 +454,5 @@ st.divider()
 st.caption(
     f"Last updated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')} | "
     f"GreenOps v2 | ISO 21031 SCI | {source} | "
-    f"t3.micro K3s | Click Refresh to update data"
+    f"t3.small K3s | Click Refresh to update data"
 )

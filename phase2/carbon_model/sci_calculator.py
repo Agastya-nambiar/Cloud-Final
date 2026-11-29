@@ -95,7 +95,7 @@ class SCICalculator:
         time_share = execution.duration_seconds / lifespan_seconds
         
         # Resource-share: reserved / total (CPU-based for compute workloads)
-        # Assume node has 2 vCPU (t3.micro)
+        # Assume node has 2 vCPU (t3.small)
         total_vcpu = 2.0
         resource_share = execution.cpu_cores_reserved / total_vcpu
         
@@ -157,10 +157,10 @@ class SCICalculator:
         }
 
 
-# Default hardware spec for t3.micro host
+# Default hardware spec for t3.small host
 DEFAULT_T3_MICRO_HARDWARE = HardwareSpec(
-    cpu_model="Intel Xeon (t3.micro host)",
-    cpu_tdp_watts=15.0,  # t3.micro burst
+    cpu_model="Intel Xeon (t3.small host)",
+    cpu_tdp_watts=15.0,  # t3.small burst
     memory_gb=1.0,
     storage_gb=16.0,
     expected_lifespan_years=4.0,

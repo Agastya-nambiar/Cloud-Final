@@ -17,7 +17,7 @@ from data_sources.electricity_maps import CarbonForecastProvider, demo_forecast_
 
 router = APIRouter(prefix="/api/v1/sci", tags=["SCI"])
 
-# Hardware spec (configure for your t3.micro)
+# Hardware spec (configure for your t3.small)
 _hardware = DEFAULT_T3_MICRO_HARDWARE
 _calc = create_sci_calculator(_hardware)
 

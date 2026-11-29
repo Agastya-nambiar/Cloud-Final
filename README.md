@@ -88,7 +88,7 @@ print(f'Embodied: {result.embodied_gco2:.2f} g')
 See `EC2_SETUP_COMMANDS.md` for the full deployment guide.
 
 Summary:
-1. Launch Ubuntu 24.04 EC2 instance (t3.micro or larger)
+1. Launch Ubuntu 24.04 EC2 instance (t3.small or larger)
 2. Install Docker, K3s, Helm, NGINX Ingress, cert-manager
 3. Clone this repo, deploy `phase2/k8s-dashboard.yaml` and `phase2/k8s-ingress.yaml`
 4. Configure DNS CNAME records to your AWS LoadBalancer hostname
