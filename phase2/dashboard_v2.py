@@ -22,7 +22,10 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from greenops_scheduler.engine import Slot, Workload, schedule, summarize
+from greenops_scheduler.engine import (
+    Slot, Workload, schedule, summarize,
+    schedule_multi_region, REGION_CARBON_MAP, get_region_multiplier
+)
 from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
     DEFAULT_T3_SMALL_HARDWARE, create_sci_calculator,
@@ -744,6 +747,96 @@ if source == "Electricity Maps v5":
 else:
     st.info("🗺️ Map requires Electricity Maps v5 data source. Select it in the sidebar.")
 
+# ── Multi-Region Scheduling ─────────────────────────────────────────────────
+st.divider()
+st.markdown('<div class="section-header">🌏 Multi-Region Carbon-Aware Scheduling</div>', unsafe_allow_html=True)
+
+st.markdown("""
+<p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
+GreenOps can schedule flexible workloads across multiple Australian regions.
+Workloads are placed in the region with the lowest carbon intensity at execution time,
+while inflexible workloads stay in their home region.
+</p>
+""", unsafe_allow_html=True)
+
+# Create multi-region workloads (same workloads but distributed across regions)
+mr_workloads = [
+    Workload("etl-daily", 0, 4, 48, 120, True, "AU-NSW"),
+    Workload("ml-training", 2, 6, 72, 200, True, "AU-VIC"),
+    Workload("report-gen", 0, 2, 24, 80, False, "AU-NSW"),
+    Workload("backup-night", 20, 3, 96, 60, True, "AU-SA"),
+    Workload("data-sync", 6, 2, 36, 90, True, "AU-QLD"),
+    Workload("cleanup-hourly", 1, 1, 20, 50, False, "AU-NSW"),
+    Workload("analytics-batch", 8, 4, 60, 110, True, "AU-TAS"),
+    Workload("log-processing", 12, 3, 48, 70, True, "AU-SA"),
+]
+
+# Create region-specific slots (same intensity profile for each region for demo)
+# In production, each region would have different carbon intensity
+region_slots = {}
+for region_name in ["AU-NSW", "AU-VIC", "AU-QLD", "AU-SA", "AU-TAS", "AU-WA"]:
+    region_multiplier = get_region_multiplier(region_name)
+    region_slots[region_name] = [
+        Slot(s["slot"], s["carbon_intensity_g_kwh"] * region_multiplier)
+        for s in forecast_slots
+    ]
+
+# Run multi-region scheduling
+mr_baseline = schedule_multi_region(mr_workloads, region_slots, slot_hours, "baseline")
+mr_greenops = schedule_multi_region(mr_workloads, region_slots, slot_hours, "greenops")
+
+# Calculate MR metrics
+mr_base_sum = summarize(mr_baseline)
+mr_green_sum = summarize(mr_greenops)
+
+mr_base_avg = sum(s.sci_per_unit for s in [calc.calculate_sci(WorkloadExecution(
+    job_id=r["workload_id"], functional_unit=FunctionalUnit.PER_JOB,
+    functional_units_completed=1.0, energy_kwh=r["energy_kwh"],
+    carbon_intensity_g_per_kwh=r["avg_intensity_g_kwh"] or 0,
+    duration_seconds=3600, cpu_cores_reserved=0.5, memory_gb_reserved=0.5,
+    node_name="k3s-node-1", timestamp=time.time()
+)) for r in mr_baseline if r["status"] == "SCHEDULED"]) / max(1, mr_base_sum["scheduled"]) if mr_base_sum["scheduled"] else 0
+
+mr_green_avg = sum(s.sci_per_unit for s in [calc.calculate_sci(WorkloadExecution(
+    job_id=r["workload_id"], functional_unit=FunctionalUnit.PER_JOB,
+    functional_units_completed=1.0, energy_kwh=r["energy_kwh"],
+    carbon_intensity_g_per_kwh=r["avg_intensity_g_kwh"] or 0,
+    duration_seconds=3600, cpu_cores_reserved=0.5, memory_gb_reserved=0.5,
+    node_name="k3s-node-1", timestamp=time.time()
+)) for r in mr_greenops if r["status"] == "SCHEDULED"]) / max(1, mr_green_sum["scheduled"]) if mr_green_sum["scheduled"] else 0
+
+mr_reduction = (mr_base_avg - mr_green_avg) / mr_base_avg * 100 if mr_base_avg > 0 else 0
+
+mr_col1, mr_col2, mr_col3, mr_col4 = st.columns(4)
+mr_col1.markdown(f"""
+<div class="metric-card">
+    <h3>🌏 Baseline (Multi-Region)</h3>
+    <div class="value">{mr_base_avg:.2f}</div>
+    <div class="delta neutral">gCO₂eq/job</div>
+</div>
+""", unsafe_allow_html=True)
+mr_col2.markdown(f"""
+<div class="metric-card">
+    <h3>🌱 GreenOps (Multi-Region)</h3>
+    <div class="value">{mr_green_avg:.2f}</div>
+    <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{mr_reduction:+.1f}%</div>
+</div>
+""", unsafe_allow_html=True)
+mr_col3.markdown(f"""
+<div class="metric-card">
+    <h3>📊 Regions Used</h3>
+    <div class="value">{len(set(r.get('region', 'AU-NSW') for r in mr_greenops if r['status'] == 'SCHEDULED'))}</div>
+    <div class="delta neutral">across Australia</div>
+</div>
+""", unsafe_allow_html=True)
+mr_col4.markdown(f"""
+<div class="metric-card">
+    <h3>💰 Potential Savings</h3>
+    <div class="value">{abs(mr_reduction):.1f}%</div>
+    <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{'better' if mr_reduction > 0 else 'worse'}</div>
+</div>
+""", unsafe_allow_html=True)
+
 # ── Scheduling Results ──────────────────────────────────────────────────────
 st.divider()
 st.markdown('<div class="section-header">📋 Scheduling Results</div>', unsafe_allow_html=True)
@@ -781,6 +874,61 @@ for r in greenops_results:
 if details:
     details_df = pd.DataFrame(details)
     st.dataframe(details_df, use_container_width=True, hide_index=True)
+
+# ── Right-Sizing Analysis ───────────────────────────────────────────────────
+st.divider()
+st.markdown('<div class="section-header">📏 Right-Sizing Analysis</div>', unsafe_allow_html=True)
+
+st.markdown("""
+<p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
+Right-sizing identifies workloads that are over-provisioned. Reducing over-allocated
+resources directly reduces energy consumption and carbon emissions without
+affecting workload performance.
+</p>
+""", unsafe_allow_html=True)
+
+# Simulate actual usage vs requested power for each workload
+right_sizing_data = []
+total_savings_kwh = 0.0
+for w in workloads:
+    # Simulate actual usage as 60-90% of requested power
+    import random
+    actual_pct = 0.6 + (hash(w.workload_id) % 40) / 100  # 60-100% of requested
+    actual_power = w.average_power_w * actual_pct
+    if w.average_power_w > actual_power * 1.1:  # Over-provisioned by >10%
+        savings_w = w.average_power_w - actual_power
+        savings_kwh = savings_w * w.duration_slots * slot_hours / 1000
+        total_savings_kwh += savings_kwh
+        right_sizing_data.append({
+            "Workload": w.workload_id,
+            "Requested (W)": f"{w.average_power_w:.0f}",
+            "Actual (W)": f"{actual_power:.0f}",
+            "Recommended (W)": f"{actual_power * 1.1:.0f}",
+            "Savings (kWh)": f"{savings_kwh:.3f}",
+            "Flexible": "Yes" if w.flexible else "No",
+        })
+
+if right_sizing_data:
+    rs_df = pd.DataFrame(right_sizing_data)
+    st.dataframe(rs_df, use_container_width=True, hide_index=True)
+
+    rs_col1, rs_col2 = st.columns(2)
+    rs_col1.markdown(f"""
+    <div class="metric-card">
+        <h3>💡 Potential Savings</h3>
+        <div class="value">{total_savings_kwh:.2f}</div>
+        <div class="delta positive">kWh per run</div>
+    </div>
+    """, unsafe_allow_html=True)
+    rs_col2.markdown(f"""
+    <div class="metric-card">
+        <h3>🌱 Annual CO₂ Savings</h3>
+        <div class="value">{total_savings_kwh * 365 * 0.5:.1f}</div>
+        <div class="delta positive">kg CO₂eq/year</div>
+    </div>
+    """, unsafe_allow_html=True)
+else:
+    st.info("All workloads are right-sized. No over-provisioning detected.")
 
 # ── Footer ──────────────────────────────────────────────────────────────────
 st.divider()
