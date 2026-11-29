@@ -10,7 +10,7 @@ import time
 
 from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
-    DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator
+    DEFAULT_T3_SMALL_HARDWARE, create_sci_calculator
 )
 from greenops_scheduler.engine import Slot, Workload, schedule, summarize
 from data_sources.electricity_maps import CarbonForecastProvider, demo_forecast_slots
@@ -18,7 +18,7 @@ from data_sources.electricity_maps import CarbonForecastProvider, demo_forecast_
 router = APIRouter(prefix="/api/v1/sci", tags=["SCI"])
 
 # Hardware spec (configure for your t3.small)
-_hardware = DEFAULT_T3_MICRO_HARDWARE
+_hardware = DEFAULT_T3_SMALL_HARDWARE
 _calc = create_sci_calculator(_hardware)
 
 

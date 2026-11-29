@@ -158,10 +158,10 @@ class SCICalculator:
 
 
 # Default hardware spec for t3.small host
-DEFAULT_T3_MICRO_HARDWARE = HardwareSpec(
+DEFAULT_T3_SMALL_HARDWARE = HardwareSpec(
     cpu_model="Intel Xeon (t3.small host)",
     cpu_tdp_watts=15.0,  # t3.small burst
-    memory_gb=1.0,
+    memory_gb=2.0,
     storage_gb=16.0,
     expected_lifespan_years=4.0,
     cpu_embodied_kgco2=150.0,  # Typical server CPU
@@ -173,7 +173,7 @@ DEFAULT_T3_MICRO_HARDWARE = HardwareSpec(
 
 def create_sci_calculator(hardware: HardwareSpec = None) -> SCICalculator:
     """Factory function for SCI calculator with optional hardware override."""
-    return SCICalculator(hardware or DEFAULT_T3_MICRO_HARDWARE)
+    return SCICalculator(hardware or DEFAULT_T3_SMALL_HARDWARE)
 
 
 # Example usage and test

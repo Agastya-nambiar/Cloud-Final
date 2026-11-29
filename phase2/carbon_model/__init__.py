@@ -3,7 +3,7 @@ from .sci_calculator import (
     SCICalculator,
     WorkloadExecution,
     FunctionalUnit,
-    DEFAULT_T3_MICRO_HARDWARE,
+    DEFAULT_T3_SMALL_HARDWARE,
     create_sci_calculator,
 )
 
@@ -14,6 +14,6 @@ __all__ = [
     "SCICalculator",
     "WorkloadExecution",
     "FunctionalUnit",
-    "DEFAULT_T3_MICRO_HARDWARE",
+    "DEFAULT_T3_SMALL_HARDWARE",
     "create_sci_calculator",
 ]
