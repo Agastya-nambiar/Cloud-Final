@@ -33,6 +33,11 @@ def get_region_multiplier(region: str) -> float:
     return REGION_CARBON_MAP.get(region, base) / base
 
 
+def _carbon_with_region(intensity: float, region: str) -> float:
+    """Apply regional carbon intensity multiplier."""
+    return intensity * get_region_multiplier(region)
+
+
 @dataclass(frozen=True)
 class Workload:
     workload_id: str
@@ -68,9 +73,28 @@ def _energy_kwh(workload: Workload, slot_hours: float) -> float:
     return workload.average_power_w * workload.duration_slots * slot_hours / 1000.0
 
 
-def _carbon_with_region(intensity: float, region: str) -> float:
-    """Apply regional carbon intensity multiplier."""
-    return intensity * get_region_multiplier(region)
+def calculate_scheduling_score(workload, carbon_intensity_g_per_kwh, current_slot):
+    """
+    Calculate scheduling score for a workload at a given time slot.
+    
+    Score = Carbon Intensity × Energy / Time Remaining Until Deadline
+    
+    Lower score = better scheduling choice (lower carbon + more urgent = run sooner)
+    
+    This implements Weighted Carbon Scheduling (WCS):
+    - Flexible jobs with low carbon get priority
+    - Jobs nearing deadline get urgency boost
+    - Balances carbon awareness with SLA compliance
+    """
+    if workload.deadline_slot <= current_slot:
+        return float('inf')  # Must run immediately
+    
+    time_remaining = workload.deadline_slot - current_slot
+    urgency = 1.0 / time_remaining  # Higher = more urgent
+    
+    energy = workload.average_power_w * workload.duration_slots / 1000.0
+    score = carbon_intensity_g_per_kwh * energy * urgency
+    return score
 
 
 def schedule(workloads: Iterable[Workload], slots: Iterable[Slot], slot_hours: float = 1.0,
@@ -104,7 +128,7 @@ def schedule(workloads: Iterable[Workload], slots: Iterable[Slot], slot_hours: f
                             "start_slot": None, "finish_slot": None, "energy_kwh": 0.0,
                             "carbon_g": 0.0, "avg_intensity_g_kwh": None,
                             "sci_g_per_job": None, "operational_gco2": None,
-                            "embodied_gco2": None})
+                            "embodied_gco2": None, "region": w.region})
             continue
         chosen = min(candidates, key=(lambda x: (x[0], x[1])) if strategy == "baseline"
                      else (lambda x: (x[1], x[0]))) if w.flexible or strategy == "baseline" else candidates[0]
@@ -134,22 +158,9 @@ def schedule(workloads: Iterable[Workload], slots: Iterable[Slot], slot_hours: f
                         "avg_intensity_g_kwh": round(intensity, 3),
                         "sci_g_per_job": round(_sci_result.sci_per_unit, 4),
                         "operational_gco2": round(_sci_result.operational_gco2, 4),
-                        "embodied_gco2": round(_sci_result.embodied_gco2, 4)})
+                        "embodied_gco2": round(_sci_result.embodied_gco2, 4),
+                        "region": w.region})
     return results
-
-
-def summarize(rows: list[dict]) -> dict:
-    scheduled = [r for r in rows if r["status"] == "SCHEDULED"]
-    return {"workloads": len(rows), "scheduled": len(scheduled),
-            "sla_misses": len(rows) - len(scheduled),
-            "energy_kwh": round(sum(r["energy_kwh"] for r in scheduled), 6),
-            "carbon_g": round(sum(r["carbon_g"] for r in scheduled), 6)}
-
-
-def reduction_percent(baseline: float, optimized: float) -> float | None:
-    if baseline <= 0:
-        return None
-    return round((baseline - optimized) / baseline * 100.0, 2)
 
 
 def schedule_multi_region(workloads: Iterable[Workload],
@@ -331,3 +342,288 @@ def schedule_multi_region(workloads: Iterable[Workload],
         })
 
     return all_results
+
+
+def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[Slot],
+                                  slot_hours: float = 1.0) -> list[dict]:
+    """Schedule using Weighted Carbon Scheduling Score.
+    
+    Score = Carbon Intensity × Energy / Time Remaining Until Deadline
+    
+    This balances carbon awareness with SLA urgency - flexible workloads
+    wait for low-carbon windows, while urgent jobs run sooner even if carbon
+    is higher.
+    """
+    workloads, slots = list(workloads), sorted(slots, key=lambda x: x.index)
+    if slot_hours <= 0:
+        raise ValueError("slot_hours must be positive")
+    
+    by_index = {s.index: s for s in slots}
+    occupied: set[int] = set()
+    results = []
+    
+    # Sort by deadline first (inflexible jobs first), then by score
+    for w in sorted(workloads, key=lambda x: (x.deadline_slot, x.release_slot, x.workload_id)):
+        candidates = []
+        latest_start = w.deadline_slot - w.duration_slots
+        for start in range(w.release_slot, latest_start + 1):
+            span = range(start, start + w.duration_slots)
+            if all(i in by_index and i not in occupied for i in span):
+                intensity = sum(by_index[i].carbon_intensity for i in span) / w.duration_slots
+                # Apply region multiplier for flexible workloads
+                if w.flexible:
+                    intensity = _carbon_with_region(intensity, w.region)
+                score = calculate_scheduling_score(w, intensity, start)
+                candidates.append((start, intensity, score))
+        
+        if not candidates:
+            results.append({"workload_id": w.workload_id, "status": "SLA_MISS",
+                            "start_slot": None, "finish_slot": None, "energy_kwh": 0.0,
+                            "carbon_g": 0.0, "avg_intensity_g_kwh": None,
+                            "sci_g_per_job": None, "operational_gco2": None,
+                            "embodied_gco2": None, "region": w.region,
+                            "scheduling_score": None})
+            continue
+        
+        # Choose lowest score (best balance of carbon + urgency)
+        chosen = min(candidates, key=lambda x: x[2])
+        start, intensity, score = chosen
+        for i in range(start, start + w.duration_slots):
+            occupied.add(i)
+        energy = _energy_kwh(w, slot_hours)
+        
+        _execution = WorkloadExecution(
+            job_id=w.workload_id,
+            functional_unit=FunctionalUnit.PER_JOB,
+            functional_units_completed=1.0,
+            energy_kwh=energy,
+            carbon_intensity_g_per_kwh=intensity,
+            duration_seconds=w.duration_slots * slot_hours * 3600,
+            cpu_cores_reserved=0.5,
+            memory_gb_reserved=0.5,
+            node_name=f"k3s-node-{w.region}",
+            timestamp=time.time()
+        )
+        _sci_result = _sci_calc.calculate_sci(_execution)
+        
+        results.append({"workload_id": w.workload_id, "status": "SCHEDULED",
+                        "start_slot": start, "finish_slot": start + w.duration_slots,
+                        "energy_kwh": round(energy, 6),
+                        "carbon_g": round(energy * intensity, 6),
+                        "avg_intensity_g_kwh": round(intensity, 3),
+                        "sci_g_per_job": round(_sci_result.sci_per_unit, 4),
+                        "operational_gco2": round(_sci_result.operational_gco2, 4),
+                        "embodied_gco2": round(_sci_result.embodied_gco2, 4),
+                        "region": w.region,
+                        "scheduling_score": round(score, 4)})
+    
+    return results
+
+
+def schedule_with_splitting(workloads: Iterable[Workload], slots: Iterable[Slot],
+                             slot_hours: float = 1.0,
+                             max_splits: int = 3) -> list[dict]:
+    """Schedule with workload splitting for flexible workloads.
+    
+    Large workloads are split into smaller chunks that can run in different
+    green windows, improving carbon efficiency without missing deadlines.
+    """
+    workloads, slots = list(workloads), sorted(slots, key=lambda x: x.index)
+    if slot_hours <= 0:
+        raise ValueError("slot_hours must be positive")
+    
+    by_index = {s.index: s for s in slots}
+    occupied: set[int] = set()
+    results = []
+    
+    for w in sorted(workloads, key=lambda x: (x.deadline_slot, x.release_slot, x.workload_id)):
+        if not w.flexible or w.duration_slots <= 2:
+            # Not flexible or too short to split - schedule normally
+            result = _schedule_single(workloads=[w], slots=slots, slot_hours=slot_hours,
+                                       occupied=occupied, strategy="greenops")[0]
+            results.append(result)
+            continue
+        
+        # Try splitting into chunks
+        best_result = None
+        best_carbon = float('inf')
+        
+        for num_splits in range(2, min(max_splits + 1, w.duration_slots + 1)):
+            chunk_duration = w.duration_slots // num_splits
+            remainder = w.duration_slots % num_splits
+            
+            temp_occupied = occupied.copy()
+            temp_results = []
+            success = True
+            total_carbon = 0.0
+            
+            for chunk_idx in range(num_splits):
+                chunk_dur = chunk_duration + (1 if chunk_idx < remainder else 0)
+                best_start = None
+                best_intensity = float('inf')
+                
+                for start in range(w.release_slot, w.deadline_slot - chunk_dur + 1):
+                    span = range(start, start + chunk_dur)
+                    if all(i not in temp_occupied for i in span):
+                        avg_intensity = sum(by_index[i].carbon_intensity for i in span) / chunk_dur
+                        if avg_intensity < best_intensity:
+                            best_intensity = avg_intensity
+                            best_start = start
+                
+                if best_start is None:
+                    success = False
+                    break
+                
+                for i in range(best_start, best_start + chunk_dur):
+                    temp_occupied.add(i)
+                total_carbon += best_intensity * chunk_dur * w.average_power_w / 1000
+                
+                temp_results.append({
+                    "workload_id": f"{w.workload_id}-chunk{chunk_idx+1}",
+                    "status": "SCHEDULED",
+                    "start_slot": best_start,
+                    "finish_slot": best_start + chunk_dur,
+                    "energy_kwh": round(chunk_dur * w.average_power_w * slot_hours / 1000, 6),
+                    "carbon_g": round(best_intensity * chunk_dur * w.average_power_w * slot_hours / 1000, 6),
+                    "region": w.region,
+                })
+            
+            if success and total_carbon < best_carbon:
+                best_carbon = total_carbon
+                best_result = temp_results
+        
+        if best_result:
+            results.extend(best_result)
+            for r in best_result:
+                if r["start_slot"] is not None:
+                    for i in range(r["start_slot"], r["finish_slot"]):
+                        occupied.add(i)
+        else:
+            # Fall back to non-split scheduling
+            result = _schedule_single(workloads=[w], slots=slots, slot_hours=slot_hours,
+                                       occupied=occupied, strategy="greenops")[0]
+            results.append(result)
+    
+    return results
+
+
+def _schedule_single(workloads: Iterable[Workload], slots: Iterable[Slot],
+                      slot_hours: float = 1.0, occupied: set[int] = None,
+                      strategy: str = "greenops") -> list[dict]:
+    """Internal helper to schedule workloads with occupied slot tracking."""
+    workloads, slots = list(workloads), sorted(slots, key=lambda x: x.index)
+    by_index = {s.index: s for s in slots}
+    occupied = occupied or set()
+    results = []
+    
+    for w in sorted(workloads, key=lambda x: (x.deadline_slot, x.release_slot, x.workload_id)):
+        candidates = []
+        latest_start = w.deadline_slot - w.duration_slots
+        for start in range(w.release_slot, latest_start + 1):
+            span = range(start, start + w.duration_slots)
+            if all(i in by_index and i not in occupied for i in span):
+                intensity = sum(by_index[i].carbon_intensity for i in span) / w.duration_slots
+                if w.flexible:
+                    intensity = _carbon_with_region(intensity, w.region)
+                candidates.append((start, intensity))
+        
+        if not candidates:
+            results.append({"workload_id": w.workload_id, "status": "SLA_MISS",
+                            "start_slot": None, "finish_slot": None, "energy_kwh": 0.0,
+                            "carbon_g": 0.0, "avg_intensity_g_kwh": None,
+                            "region": w.region})
+            continue
+        
+        chosen = min(candidates, key=lambda x: (x[1], x[0]))
+        start, intensity = chosen
+        for i in range(start, start + w.duration_slots):
+            occupied.add(i)
+        energy = _energy_kwh(w, slot_hours)
+        
+        results.append({"workload_id": w.workload_id, "status": "SCHEDULED",
+                        "start_slot": start, "finish_slot": start + w.duration_slots,
+                        "energy_kwh": round(energy, 6),
+                        "carbon_g": round(energy * intensity, 6),
+                        "avg_intensity_g_kwh": round(intensity, 3),
+                        "region": w.region})
+    
+    return results
+
+
+class CarbonBudgetTracker:
+    """Track carbon budget for workloads.
+    
+    Each workload has a carbon budget. If scheduling would exceed the budget,
+    the workload is delayed until a cleaner window.
+    """
+    def __init__(self, total_budget_g: float):
+        self.total_budget_g = total_budget_g
+        self.used_g = 0.0
+    
+    def can_schedule(self, estimated_g: float) -> bool:
+        return self.used_g + estimated_g <= self.total_budget_g
+    
+    def record(self, emitted_g: float):
+        self.used_g += emitted_g
+    
+    def remaining(self) -> float:
+        return self.total_budget_g - self.used_g
+
+
+def schedule_with_carbon_budget(workloads: Iterable[Workload],
+                                 slots: Iterable[Slot],
+                                 slot_hours: float = 1.0,
+                                 budget_g: float = 1000.0) -> list[dict]:
+    """Schedule with carbon budget constraint.
+    
+    Workloads are only scheduled if their estimated carbon emissions fit
+    within the remaining budget. Otherwise they are deferred.
+    """
+    tracker = CarbonBudgetTracker(budget_g)
+    workloads, slots = list(workloads), sorted(slots, key=lambda x: x.index)
+    if slot_hours <= 0:
+        raise ValueError("slot_hours must be positive")
+    
+    by_index = {s.index: s for s in slots}
+    occupied: set[int] = set()
+    results = []
+    
+    for w in sorted(workloads, key=lambda x: (x.deadline_slot, x.release_slot, x.workload_id)):
+        candidates = []
+        latest_start = w.deadline_slot - w.duration_slots
+        for start in range(w.release_slot, latest_start + 1):
+            span = range(start, start + w.duration_slots)
+            if all(i in by_index and i not in occupied for i in span):
+                avg_intensity = sum(by_index[i].carbon_intensity for i in span) / w.duration_slots
+                if w.flexible:
+                    avg_intensity = _carbon_with_region(avg_intensity, w.region)
+                estimated_carbon = w.average_power_w * w.duration_slots * slot_hours * avg_intensity / 1000
+                
+                if tracker.can_schedule(estimated_carbon):
+                    candidates.append((start, avg_intensity, estimated_carbon))
+        
+        if not candidates:
+            results.append({"workload_id": w.workload_id, "status": "BUDGET_EXCEEDED",
+                            "start_slot": None, "finish_slot": None, "energy_kwh": 0.0,
+                            "carbon_g": 0.0, "avg_intensity_g_kwh": None,
+                            "region": w.region})
+            continue
+        
+        start, intensity, estimated_carbon = min(candidates, key=lambda x: x[1])
+        
+        for i in range(start, start + w.duration_slots):
+            occupied.add(i)
+        
+        tracker.record(estimated_carbon)
+        
+        energy = w.average_power_w * w.duration_slots * slot_hours / 1000
+        
+        results.append({"workload_id": w.workload_id, "status": "SCHEDULED",
+                        "start_slot": start, "finish_slot": start + w.duration_slots,
+                        "energy_kwh": round(energy, 6),
+                        "carbon_g": round(estimated_carbon, 6),
+                        "avg_intensity_g_kwh": round(intensity, 3),
+                        "region": w.region,
+                        "budget_remaining_g": round(tracker.remaining(), 6)})
+    
+    return results

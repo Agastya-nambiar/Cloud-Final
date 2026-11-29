@@ -24,7 +24,9 @@ sys.path.insert(0, str(ROOT))
 
 from greenops_scheduler.engine import (
     Slot, Workload, schedule, summarize,
-    schedule_multi_region, REGION_CARBON_MAP, get_region_multiplier
+    schedule_multi_region, schedule_with_weighted_score,
+    schedule_with_splitting, schedule_with_carbon_budget,
+    REGION_CARBON_MAP, get_region_multiplier, CarbonBudgetTracker,
 )
 from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
@@ -834,6 +836,148 @@ mr_col4.markdown(f"""
     <h3>💰 Potential Savings</h3>
     <div class="value">{abs(mr_reduction):.1f}%</div>
     <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{'better' if mr_reduction > 0 else 'worse'}</div>
+</div>
+""", unsafe_allow_html=True)
+
+# ── Advanced Scheduling Strategies ──────────────────────────────────────────
+st.divider()
+st.markdown('<div class="section-header">🚀 Advanced Scheduling Strategies</div>', unsafe_allow_html=True)
+
+st.markdown("""
+<p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
+Compare different scheduling strategies to see how each optimization technique
+impacts carbon emissions and SLA compliance.
+</p>
+""", unsafe_allow_html=True)
+
+# Multi-region scheduling results
+st.subheader("🌏 Multi-Region Scheduling")
+mr_col1, mr_col2, mr_col3, mr_col4 = st.columns(4)
+mr_col1.markdown(f"""
+<div class="metric-card">
+    <h3>🌏 Baseline</h3>
+    <div class="value">{mr_base_avg:.2f}</div>
+    <div class="delta neutral">gCO₂eq/job</div>
+</div>
+""", unsafe_allow_html=True)
+mr_col2.markdown(f"""
+<div class="metric-card">
+    <h3>🌱 GreenOps</h3>
+    <div class="value">{mr_green_avg:.2f}</div>
+    <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{mr_reduction:+.1f}%</div>
+</div>
+""", unsafe_allow_html=True)
+mr_col3.markdown(f"""
+<div class="metric-card">
+    <h3>📊 Regions Used</h3>
+    <div class="value">{len(set(r.get('region', 'AU-NSW') for r in mr_greenops if r['status'] == 'SCHEDULED'))}</div>
+    <div class="delta neutral">across Australia</div>
+</div>
+""", unsafe_allow_html=True)
+mr_col4.markdown(f"""
+<div class="metric-card">
+    <h3>💰 Potential Savings</h3>
+    <div class="value">{abs(mr_reduction):.1f}%</div>
+    <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{'better' if mr_reduction > 0 else 'worse'}</div>
+</div>
+""", unsafe_allow_html=True)
+
+# Weighted Scheduling Score results
+st.subheader("⚖️ Weighted Carbon Scheduling Score")
+weighted_results = schedule_with_weighted_score(workloads, slots, slot_hours, "greenops")
+weighted_scheduled = [r for r in weighted_results if r["status"] == "SCHEDULED"]
+weighted_carbon = sum(r["carbon_g"] for r in weighted_results if r["status"] == "SCHEDULED")
+weighted_sla = sum(1 for r in weighted_results if r["status"] == "SLA_MISS")
+
+w_col1, w_col2, w_col3 = st.columns(3)
+w_col1.markdown(f"""
+<div class="metric-card">
+    <h3>📊 Carbon Score</h3>
+    <div class="value">{weighted_carbon:.2f}</div>
+    <div class="delta neutral">gCO₂ total</div>
+</div>
+""", unsafe_allow_html=True)
+w_col2.markdown(f"""
+<div class="metric-card">
+    <h3>⚡ Efficiency</h3>
+    <div class="value">{len(weighted_scheduled)}/{len(weighted_results)}</div>
+    <div class="delta neutral">workloads scheduled</div>
+</div>
+""", unsafe_allow_html=True)
+w_col3.markdown(f"""
+<div class="metric-card">
+    <h3>⚠️ SLA Misses</h3>
+    <div class="value">{weighted_sla}</div>
+    <div class="delta {'negative' if weighted_sla > 0 else 'positive'}">missed deadlines</div>
+</div>
+""", unsafe_allow_html=True)
+
+# Workload Splitting results
+st.subheader("✂️ Workload Splitting")
+split_results = schedule_with_splitting(workloads, slots, slot_hours, max_splits=3)
+split_scheduled = [r for r in split_results if r["status"] == "SCHEDULED"]
+split_carbon = sum(r["carbon_g"] for r in split_results if r["status"] == "SCHEDULED")
+split_sla = sum(1 for r in split_results if r["status"] == "SLA_MISS")
+
+sp_col1, sp_col2, sp_col3 = st.columns(3)
+sp_col1.markdown(f"""
+<div class="metric-card">
+    <h3>✂️ Carbon</h3>
+    <div class="value">{split_carbon:.2f}</div>
+    <div class="delta neutral">gCO₂ total</div>
+</div>
+""", unsafe_allow_html=True)
+sp_col2.markdown(f"""
+<div class="metric-card">
+    <h3>📦 Jobs Split</h3>
+    <div class="value">{len(split_results)}</div>
+    <div class="delta neutral">chunks created</div>
+</div>
+""", unsafe_allow_html=True)
+sp_col3.markdown(f"""
+<div class="metric-card">
+    <h3>⚠️ SLA Misses</h3>
+    <div class="value">{split_sla}</div>
+    <div class="delta {'negative' if split_sla > 0 else 'positive'}">missed deadlines</div>
+</div>
+""", unsafe_allow_html=True)
+
+# Carbon Budget Tracking results
+st.subheader("💰 Carbon Budget Tracking")
+budget_g = sum(w.average_power_w * w.duration_slots * slot_hours / 1000 * 300 for w in workloads) * 0.8  # 80% of total as budget
+budget_results = schedule_with_carbon_budget(workloads, slots, slot_hours, budget_g)
+budget_scheduled = [r for r in budget_results if r["status"] == "SCHEDULED"]
+budget_carbon = sum(r["carbon_g"] for r in budget_results if r["status"] == "SCHEDULED")
+budget_sla = sum(1 for r in budget_results if r["status"] == "SLA_MISS")
+budget_exceeded = sum(1 for r in budget_results if r["status"] == "BUDGET_EXCEEDED")
+
+b_col1, b_col2, b_col3, b_col4 = st.columns(4)
+b_col1.markdown(f"""
+<div class="metric-card">
+    <h3>💰 Carbon Budget</h3>
+    <div class="value">{budget_g:.1f}</div>
+    <div class="delta neutral">gCO₂ limit</div>
+</div>
+""", unsafe_allow_html=True)
+b_col2.markdown(f"""
+<div class="metric-card">
+    <h3>📊 Used</h3>
+    <div class="value">{budget_carbon:.2f}</div>
+    <div class="delta {'negative' if budget_carbon > budget_g else 'positive'}">gCO₂ emitted</div>
+</div>
+""", unsafe_allow_html=True)
+b_col3.markdown(f"""
+<div class="metric-card">
+    <h3>⚡ Remaining</h3>
+    <div class="value">{max(0, budget_g - budget_carbon):.2f}</div>
+    <div class="delta {'positive' if budget_g > budget_carbon else 'negative'}">gCO₂ left</div>
+</div>
+""", unsafe_allow_html=True)
+b_col4.markdown(f"""
+<div class="metric-card">
+    <h3>🚫 Exceeded</h3>
+    <div class="value">{budget_exceeded}</div>
+    <div class="delta {'negative' if budget_exceeded > 0 else 'neutral'}">workloads delayed</div>
 </div>
 """, unsafe_allow_html=True)
 
