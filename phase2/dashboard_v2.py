@@ -28,7 +28,7 @@ from carbon_model.sci_calculator import (
 from data_sources.watttime_forecast import (
     CarbonForecastProvider, demo_forecast_slots,
 )
-from data_sources.open_electricity import fetch_nsw_intensity_series
+from data_sources.open_electricity import fetch_nsw_intensity_series, fetch_nsw_intensity
 
 # ── Page config ─────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -45,12 +45,13 @@ st.sidebar.caption("ISO 21031 SCI • WattTime Marginal • K3s on t3.micro")
 # Data source selection
 data_source = st.sidebar.selectbox(
     "Carbon Data Source",
-    ["Demo (realistic pattern)", "WattTime API (marginal)", "Electricity Maps (average)"],
-    help="Demo works without API keys. WattTime requires free account.",
+    ["Demo (realistic pattern)", "WattTime API (marginal)", "Open Electricity (NSW1)", "Electricity Maps (average)"],
+    help="Demo works without API keys. Open Electricity uses your API key. WattTime requires free account.",
 )
 
-use_marginal = data_source != "Electricity Maps (average)"
+use_marginal = data_source not in ["Open Electricity (NSW1)", "Electricity Maps (average)"]
 use_demo = data_source == "Demo (realistic pattern)"
+use_open_electricity = data_source == "Open Electricity (NSW1)"
 
 # SCI weights
 st.sidebar.divider()
@@ -72,10 +73,30 @@ if st.sidebar.button("🔄 Refresh All Data"):
 
 # ── Fetch carbon forecast ──────────────────────────────────────────────────
 @st.cache_data(ttl=60)
-def get_carbon_forecast(use_marginal_flag: bool, use_demo_flag: bool):
+def get_carbon_forecast(use_marginal_flag: bool, use_demo_flag: bool, use_oe: bool):
     if use_demo_flag:
         slots = demo_forecast_slots(hours=24)
         return slots, "DEMO (realistic NSW pattern)"
+
+    if use_oe:
+        try:
+            readings = fetch_nsw_intensity_series(24)
+            slots = [
+                {
+                    "slot": i,
+                    "timestamp": r["timestamp"],
+                    "carbon_intensity_g_kwh": r["carbon_intensity_g_kwh"],
+                    "percent_renewable": 0.0,
+                    "source": "Open Electricity (NSW1)",
+                }
+                for i, r in enumerate(readings)
+            ]
+            return slots, "Open Electricity (NSW1)"
+        except Exception as exc:
+            st.warning(f"Open Electricity unavailable: {exc}")
+            # Fallback to demo
+            slots = demo_forecast_slots(hours=24)
+            return slots, "DEMO (fallback)"
 
     try:
         provider = CarbonForecastProvider()
@@ -89,7 +110,7 @@ def get_carbon_forecast(use_marginal_flag: bool, use_demo_flag: bool):
         return slots, "DEMO (fallback)"
 
 
-forecast_slots, source = get_carbon_forecast(use_marginal, use_demo)
+forecast_slots, source = get_carbon_forecast(use_marginal, use_demo, use_open_electricity)
 
 # ── Build slots and workloads ──────────────────────────────────────────────
 slots = [Slot(s["slot"], s["carbon_intensity_g_kwh"]) for s in forecast_slots]
