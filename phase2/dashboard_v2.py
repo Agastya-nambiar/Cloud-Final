@@ -29,7 +29,11 @@ from data_sources.electricity_maps import (
     CarbonForecastProvider, demo_forecast_slots, ElectricityMapsClient,
 )
 from data_sources.open_electricity import fetch_nsw_intensity_series, fetch_nsw_intensity
-from data_sources.carbon_map import create_carbon_map, get_australian_regions
+from data_sources.carbon_map import (
+    create_carbon_map,
+    get_australian_regions,
+    st_folium,
+)
 
 # ── Page config ─────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -404,7 +408,7 @@ if source == "Electricity Maps v5":
         m = create_carbon_map(regions)
         if m is not None and st_folium is not None:
             st_folium(m, width=700, height=400, key="carbon_map")
-        else:
+        elif st_folium is None:
             st.warning("Map library not installed. Install: pip install folium streamlit-folium")
     except Exception as exc:
         st.warning(f"Map data unavailable: {exc}")
