@@ -881,46 +881,6 @@ mr_col4.markdown(f"""
 
 # ── Advanced Scheduling Strategies ──────────────────────────────────────────
 st.divider()
-st.markdown('<div class="section-header">🚀 Advanced Scheduling Strategies</div>', unsafe_allow_html=True)
-
-st.markdown("""
-<p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 1rem;">
-Compare different scheduling strategies to see how each optimization technique
-impacts carbon emissions and SLA compliance.
-</p>
-""", unsafe_allow_html=True)
-
-# Multi-region scheduling results
-st.subheader("🌏 Multi-Region Scheduling")
-mr_col1, mr_col2, mr_col3, mr_col4 = st.columns(4)
-mr_col1.markdown(f"""
-<div class="metric-card">
-    <h3>🌏 Baseline</h3>
-    <div class="value">{mr_base_avg:.2f}</div>
-    <div class="delta neutral">gCO₂eq/job</div>
-</div>
-""", unsafe_allow_html=True)
-mr_col2.markdown(f"""
-<div class="metric-card">
-    <h3>🌱 GreenOps</h3>
-    <div class="value">{mr_green_avg:.2f}</div>
-    <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{mr_reduction:+.1f}%</div>
-</div>
-""", unsafe_allow_html=True)
-mr_col3.markdown(f"""
-<div class="metric-card">
-    <h3>📊 Regions Used</h3>
-    <div class="value">{len(set(r.get('region', 'AU-NSW') for r in mr_greenops if r['status'] == 'SCHEDULED'))}</div>
-    <div class="delta neutral">across Australia</div>
-</div>
-""", unsafe_allow_html=True)
-mr_col4.markdown(f"""
-<div class="metric-card">
-    <h3>💰 Potential Savings</h3>
-    <div class="value">{abs(mr_reduction):.1f}%</div>
-    <div class="delta {'positive' if mr_reduction > 0 else 'negative'}">{'better' if mr_reduction > 0 else 'worse'}</div>
-</div>
-""", unsafe_allow_html=True)
 
 # Weighted Scheduling Score results
 st.subheader("⚖️ Weighted Carbon Scheduling Score")
