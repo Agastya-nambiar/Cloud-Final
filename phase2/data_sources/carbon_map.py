@@ -50,8 +50,7 @@ def create_carbon_map(regions: List[RegionCarbon]):
             cmin=min(intensities),
             cmax=max(intensities),
             colorbar=dict(
-                title="gCO₂eq/kWh",
-                titleside="right",
+                title=dict(text="gCO₂eq/kWh", side="right"),
                 tickmode="array",
                 tickvals=[min(intensities), (min(intensities)+max(intensities))/2, max(intensities)],
                 ticktext=[f"{min(intensities):.0f}", "Mid", f"{max(intensities):.0f}"],
