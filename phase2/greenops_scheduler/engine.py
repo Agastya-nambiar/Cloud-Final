@@ -345,7 +345,8 @@ def schedule_multi_region(workloads: Iterable[Workload],
 
 
 def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[Slot],
-                                  slot_hours: float = 1.0) -> list[dict]:
+                                  slot_hours: float = 1.0,
+                                  strategy: str = "greenops") -> list[dict]:
     """Schedule using Weighted Carbon Scheduling Score.
     
     Score = Carbon Intensity × Energy / Time Remaining Until Deadline
@@ -357,6 +358,8 @@ def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[
     workloads, slots = list(workloads), sorted(slots, key=lambda x: x.index)
     if slot_hours <= 0:
         raise ValueError("slot_hours must be positive")
+    if strategy not in {"baseline", "greenops"}:
+        raise ValueError("strategy must be baseline or greenops")
     
     by_index = {s.index: s for s in slots}
     occupied: set[int] = set()
