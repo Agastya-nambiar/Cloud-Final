@@ -340,22 +340,6 @@ def get_carbon_forecast(use_demo_flag: bool, use_oe: bool):
 st.sidebar.title("🌱 GreenOps v4")
 st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling")
 
-# Theme toggle
-st.sidebar.markdown("### Appearance")
-theme_col1, theme_col2 = st.sidebar.columns([1, 3])
-with theme_col1:
-    theme_toggle = st.checkbox("🌙 Dark Mode", value=(st.session_state.theme == "dark"), key="theme_toggle")
-with theme_col2:
-    pass
-
-if theme_toggle != (st.session_state.theme == "dark"):
-    st.session_state.theme = "dark" if theme_toggle else "light"
-    st.rerun()
-
-# Apply theme
-theme = "dark" if st.session_state.theme == "dark" else "light"
-st.markdown(f'<div class="theme-indicator" style="display:none" data-theme="{theme}"></div>', unsafe_allow_html=True)
-
 st.sidebar.divider()
 
 st.sidebar.subheader("📊 Carbon Data Source")
@@ -475,6 +459,18 @@ green_exec = results_to_executions(greenops_results, "greenops")
 
 base_sci = [calc.calculate_sci(e) for e in base_exec]
 green_sci = [calc.calculate_sci(e) for e in green_exec]
+
+# ── Theme toggle toggle (top-right) ─────────────────────────────────────────
+theme_col_left, theme_col_right = st.columns([6, 1])
+with theme_col_right:
+    theme_toggle = st.checkbox(
+        "🌙 Dark" if st.session_state.theme == "light" else "☀️ Light",
+        value=(st.session_state.theme == "dark"),
+        key="theme_toggle_top",
+    )
+    if theme_toggle != (st.session_state.theme == "dark"):
+        st.session_state.theme = "dark" if theme_toggle else "light"
+        st.rerun()
 
 # ── Header ──────────────────────────────────────────────────────────────────
 st.markdown("""
