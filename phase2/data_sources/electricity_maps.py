@@ -46,11 +46,11 @@ class ElectricityMapsClient:
         data = resp.json()
 
         forecasts = []
-        for item in data.get("forecast", []):
+        for item in data.get("data", []):
             forecasts.append(MarginalForecastPoint(
                 timestamp=datetime.fromisoformat(item["datetime"].replace('Z', '+00:00')),
-                moer=item["carbonIntensity"],
-                percent_renewable=item.get("renewablePercentage", 0),
+                moer=item["value"],
+                percent_renewable=0.0,
                 region=zone,
             ))
         return forecasts
