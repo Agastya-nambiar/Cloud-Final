@@ -9,7 +9,7 @@ from typing import Iterable
 
 from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
-    DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator
+    DEFAULT_T3_SMALL_HARDWARE, create_sci_calculator
 )
 
 _sci_calc = create_sci_calculator()
