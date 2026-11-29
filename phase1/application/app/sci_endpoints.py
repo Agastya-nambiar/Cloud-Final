@@ -210,11 +210,10 @@ async def get_carbon_forecast(
     hours: int = 24,
     user: str = Depends(verify_api_key),
 ):
-    """Get marginal carbon intensity forecast."""
+    """Get carbon intensity forecast."""
     try:
         provider = CarbonForecastProvider()
-        provider.use_marginal = True
-        slots = provider.get_forecast_slots(hours=hours)
+        slots = provider.get_forecast_slots()
         return {
             "source": provider._last_source,
             "slots": slots,
@@ -240,8 +239,7 @@ async def get_forecast_summary(
     """Get forecast summary for dashboard."""
     try:
         provider = CarbonForecastProvider()
-        provider.use_marginal = True
-        summary = provider.get_forecast_summary(hours=hours)
+        summary = provider.get_forecast_summary()
         return summary
     except Exception as exc:
         slots = demo_forecast_slots(hours=hours)

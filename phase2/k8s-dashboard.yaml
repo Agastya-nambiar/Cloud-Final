@@ -19,10 +19,9 @@ metadata:
   namespace: greenops
 type: Opaque
 stringData:
-  # Get from https://www.watttime.org/api-documentation/
-  watttime-username: "your-watttime-username"
-  watttime-password: "your-watttime-password"
-  # Optional: Electricity Maps token
+  # Open Electricity API key (https://api.openelectricity.org.au)
+  open-electricity-key: "oe_Mv5DzjnuLYRgxaW1Sr4EHX"
+  # Electricity Maps v5 API key (https://app.electricitymaps.com)
   electricity-maps-token: ""
   # API keys for authentication
   api-teacher-key: "teacher-demo-key-2024"
@@ -49,23 +48,17 @@ spec:
     spec:
       containers:
       - name: dashboard
-        image: ghcr.io/sahiln75/greenops-dashboard:latest
+        image: ghcr.io/agastya-nambiar/greenops-dashboard:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8502
           name: http
         env:
-        - name: WATTTIME_USERNAME
+        - name: OPEN_ELECTRICITY_API_KEY
           valueFrom:
             secretKeyRef:
               name: greenops-secrets
-              key: watttime-username
-              optional: true
-        - name: WATTTIME_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: greenops-secrets
-              key: watttime-password
+              key: open-electricity-key
               optional: true
         - name: ELECTRICITY_MAPS_TOKEN
           valueFrom:

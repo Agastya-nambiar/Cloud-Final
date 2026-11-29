@@ -1,18 +1,18 @@
 # GreenOps
 
 Carbon-aware workload scheduling platform for Kubernetes, built on AWS EC2 + K3s.
-Implements ISO 21031 Software Carbon Intensity (SCI) with real marginal carbon data from WattTime.
+Implements ISO 21031 Software Carbon Intensity (SCI) with real carbon data from Open Electricity and Electricity Maps v5.
 
 ## What It Does
 
-GreenOps schedules flexible workloads to run during low-carbon grid windows, reducing operational emissions without changing the work being done. It measures real energy (via Kepler), real marginal carbon intensity (via WattTime), and reports SCI per workload using the ISO 21031 formula:
+GreenOps schedules flexible workloads to run during low-carbon grid windows, reducing operational emissions without changing the work being done. It measures real energy (via Kepler), real carbon intensity (via Open Electricity and Electricity Maps v5), and reports SCI per workload using the ISO 21031 formula:
 
 ```
 SCI = ((E × I) + M) / R
 ```
 
 - **E** = Energy consumed (kWh) — measured from Kepler
-- **I** = Marginal carbon intensity (gCO₂eq/kWh) — from WattTime
+- **I** = Marginal carbon intensity (gCO₂eq/kWh) — from Electricity Maps v5 or Open Electricity
 - **M** = Embodied emissions allocated to the workload
 - **R** = Functional units completed
 
@@ -31,7 +31,7 @@ phase2/           GreenOps scheduling engine
     sci_calculator.py  ISO 21031 SCI calculator
     intensity.py       Carbon point validation
   data_sources/
-    watttime_forecast.py  Marginal carbon forecast (WattTime)
+    watttime_forecast.py  Carbon intensity forecast (Electricity Maps v5)
     open_electricity.py   Historical grid data (NSW1)
     ec2_metrics.py        EC2 CloudWatch telemetry
   dashboard_v2.py      Streamlit SCI dashboard
@@ -99,7 +99,7 @@ Summary:
 | Feature | Implementation |
 |---------|---------------|
 | SCI Calculation | ISO 21031:2024 compliant (`((E×I)+M)/R`) |
-| Carbon Data | WattTime marginal forecast (5-min resolution) |
+| Carbon Data | Electricity Maps v5 forecast (5-min resolution) |
 | Energy Measurement | Kepler v2 (real Joules, not estimates) |
 | Scheduling | Baseline (earliest-feasible) vs GreenOps (lowest-carbon) |
 | Statistical Rigor | 30+ seeds, paired t-test, 95% confidence intervals |
@@ -112,4 +112,4 @@ MIT License — see `LICENSE` file.
 
 ## Citation
 
-If you use this work, please cite the Green Software Foundation's SCI specification (ISO/IEC 21031:2024) and the WattTime marginal emissions data API.
+If you use this work, please cite the Green Software Foundation's SCI specification (ISO/IEC 21031:2024) and Electricity Maps v5 carbon intensity API.

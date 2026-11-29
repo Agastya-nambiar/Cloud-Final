@@ -1,4 +1,4 @@
-"""Real marginal carbon forecast from WattTime (what UBS/GSF uses)."""
+"""Carbon forecast from Electricity Maps v5 (average intensity)."""
 import os
 import requests
 from datetime import datetime, timedelta, timezone
@@ -6,129 +6,47 @@ from dataclasses import dataclass
 from typing import List, Optional
 import logging
 
-from .watttime_auth import api_get
-
 logger = logging.getLogger(__name__)
 
 
 @dataclass
 class MarginalForecastPoint:
     timestamp: datetime          # UTC
-    moer: float                  # Marginal Operating Emissions Rate (gCO2eq/kWh)
-    percent_renewable: float     # % renewable in marginal mix
-    region: str                  # e.g., "AU-NSW1" or "CAISO_NORTH"
+    moer: float                  # Carbon intensity (gCO2eq/kWh)
+    percent_renewable: float     # % renewable in mix
+    region: str                  # e.g., "AU-NSW"
 
 
-class WattTimeClient:
-    """
-    WattTime provides MARGINAL intensity (what your ADDITIONAL load causes).
-    This is what SCI and GSF Carbon Aware SDK recommend.
-
-    Free tier: 1000 requests/day, 5-min resolution, 24-hr forecast
-    Sign up at: https://www.watttime.org/api-documentation/
-    """
-
-    BASE_URL = "https://api.watttime.org/v3"
-
-    def __init__(self, username: str = None, password: str = None):
-        self.username = username or os.getenv("WATTTIME_USERNAME")
-        self.password = password or os.getenv("WATTTIME_PASSWORD")
-        self._session = requests.Session()
-        self._session.timeout = 15
-
-    def get_balancing_authority(self, region: str = "AU-NSW1") -> str:
-        """Map region to WattTime balancing authority."""
-        mapping = {
-            "AU-NSW1": "NEM_NSW1",
-            "AU-QLD1": "NEM_QLD1",
-            "AU-SA1": "NEM_SA1",
-            "AU-TAS1": "NEM_TAS1",
-            "AU-VIC1": "NEM_VIC1",
-            "US-CA": "CAISO_NORTH",
-            "US-WA": "BPAT",
-            "US-TX": "ERCOT_NORTH",
-            "EU-DE": "DE",
-            "EU-FR": "FR",
-            "EU-GB": "GB",
-        }
-        return mapping.get(region, region)
-
-    def get_marginal_forecast(self, region: str = "AU-NSW1",
-                              hours: int = 24) -> List[MarginalForecastPoint]:
-        """Get 24-hour marginal forecast at 5-min resolution."""
-        ba = self.get_balancing_authority(region)
-        end = datetime.now(timezone.utc) + timedelta(hours=hours)
-
-        data = api_get(
-            f"{self.BASE_URL}/forecasts",
-            params={
-                "ba": ba,
-                "starttime": datetime.now(timezone.utc).isoformat(),
-                "endtime": end.isoformat(),
-                "signal_type": "co2_moer",
-            },
-        )
-
-        forecasts = []
-        for item in data.get("data", []):
-            forecasts.append(MarginalForecastPoint(
-                timestamp=datetime.fromisoformat(item["point_time"].replace('Z', '+00:00')),
-                moer=item["value"],
-                percent_renewable=item.get("percent_renewable", 0),
-                region=region,
-            ))
-        return forecasts
-
-    def get_historical_marginal(self, region: str,
-                                 start: datetime, end: datetime) -> List[MarginalForecastPoint]:
-        """Get actual marginal intensity for a past window (for verification)."""
-        ba = self.get_balancing_authority(region)
-
-        data = api_get(
-            f"{self.BASE_URL}/datapoints",
-            params={
-                "ba": ba,
-                "starttime": start.isoformat(),
-                "endtime": end.isoformat(),
-                "signal_type": "co2_moer",
-            },
-        )
-
-        points = []
-        for item in data.get("data", []):
-            points.append(MarginalForecastPoint(
-                timestamp=datetime.fromisoformat(item["point_time"].replace('Z', '+00:00')),
-                moer=item["value"],
-                percent_renewable=item.get("percent_renewable", 0),
-                region=region,
-            ))
-        return points
-
-
-# Fallback: Electricity Maps (free tier, average intensity)
 class ElectricityMapsClient:
-    BASE_URL = "https://api.electricitymaps.com/v3"
+    """
+    Electricity Maps v5 provides average carbon intensity.
+    Free tier available at https://app.electricitymaps.com
+    """
+
+    BASE_URL = "https://api.electricitymaps.com/v5"
 
     def __init__(self, auth_token: str = None):
-        self.auth_token = auth_token or os.getenv("OPEN_ELECTRICITY_API_KEY")
+        self.auth_token = auth_token or os.getenv("ELECTRICITY_MAPS_TOKEN")
         self._session = requests.Session()
         self._session.timeout = 15
 
     def _headers(self):
         return {"auth-token": self.auth_token} if self.auth_token else {}
 
-    def get_forecast(self, zone: str = "AU-NSW", hours: int = 24) -> List[MarginalForecastPoint]:
-        """Get average intensity forecast (not marginal)."""
+    def get_forecast(self, zone: str = "AU-NSW") -> List[MarginalForecastPoint]:
+        """Get carbon intensity forecast using v5 API."""
         resp = self._session.get(
-            f"{self.BASE_URL}/carbon-intensity/forecast",
+            f"{self.BASE_URL}/carbon-intensity/forecasts/latest",
             headers=self._headers(),
             params={"zone": zone},
         )
+        if resp.status_code == 401:
+            raise Exception("Electricity Maps v5: Invalid auth-token")
         resp.raise_for_status()
         data = resp.json()
 
         forecasts = []
-        for item in data.get("forecast", [])[:hours * 12]:  # 5-min intervals
+        for item in data.get("forecast", []):
             forecasts.append(MarginalForecastPoint(
                 timestamp=datetime.fromisoformat(item["datetime"].replace('Z', '+00:00')),
                 moer=item["carbonIntensity"],
@@ -140,30 +58,25 @@ class ElectricityMapsClient:
 
 # Unified interface for scheduler
 class CarbonForecastProvider:
-    """Tries WattTime (marginal) first, falls back to Electricity Maps (average)."""
+    """Provides carbon intensity forecast from Electricity Maps v5."""
 
     def __init__(self):
-        self.watttime = WattTimeClient()
         self.electricity_maps = ElectricityMapsClient()
-        self.use_marginal = True  # Prefer marginal for SCI compliance
         self._last_source = "unknown"
 
-    def get_forecast_slots(self, region: str = "AU-NSW1",
+    def get_forecast_slots(self, zone: str = "AU-NSW",
                            slot_minutes: int = 5, hours: int = 24) -> List[dict]:
         """Return list of {slot_index, timestamp, intensity_g_per_kwh, source}."""
         try:
-            if self.use_marginal:
-                points = self.watttime.get_marginal_forecast(region, hours)
-                source = "WattTime (marginal)"
-                self._last_source = source
-            else:
-                raise Exception("Marginal disabled")
-        except Exception as e:
-            logger.warning(f"WattTime failed, falling back to Electricity Maps: {e}")
-            points = self.electricity_maps.get_forecast("AU-NSW", hours)
-            source = "Electricity Maps (average)"
+            points = self.electricity_maps.get_forecast(zone)
+            source = "Electricity Maps v5"
             self._last_source = source
-            self.use_marginal = False
+        except Exception as e:
+            logger.warning(f"Electricity Maps failed: {e}")
+            # Fallback to demo data
+            points = demo_forecast_slots(hours=hours)
+            source = "DEMO (fallback)"
+            self._last_source = source
 
         # Convert to slots
         slots = []
@@ -177,9 +90,10 @@ class CarbonForecastProvider:
             })
         return slots
 
-    def get_forecast_summary(self, region: str = "AU-NSW1", hours: int = 24) -> dict:
+    def get_forecast_summary(self, zone: str = "AU-NSW",
+                             hours: int = 24) -> dict:
         """Get summary stats for dashboard."""
-        slots = self.get_forecast_slots(region, 5, hours)
+        slots = self.get_forecast_slots(zone, 5, hours)
         if not slots:
             return {"error": "No forecast data available"}
 
@@ -211,7 +125,7 @@ class CarbonForecastProvider:
 
 
 # Demo function (works without credentials - returns synthetic but realistic data)
-def demo_forecast_slots(region: str = "AU-NSW1", hours: int = 24) -> List[dict]:
+def demo_forecast_slots(region: str = "AU-NSW", hours: int = 24) -> List[dict]:
     """Generate realistic synthetic forecast for demo/testing without API keys."""
     import random
     from datetime import datetime, timedelta, timezone
@@ -255,7 +169,7 @@ def demo_forecast_slots(region: str = "AU-NSW1", hours: int = 24) -> List[dict]:
 
 if __name__ == "__main__":
     # Test with demo data
-    print("Testing WattTime client (demo mode)...")
+    print("Testing Electricity Maps client (demo mode)...")
     slots = demo_forecast_slots(hours=6)
     for s in slots[:12]:
         print(f"  Slot {s['slot']:2d}: {s['carbon_intensity_g_kwh']:6.1f} gCO2eq/kWh  "

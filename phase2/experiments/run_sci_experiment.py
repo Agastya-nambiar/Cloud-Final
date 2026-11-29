@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 SCI-Compliant Experiment Runner
-Compares Baseline vs GreenOps using ISO 21031 SCI with real marginal carbon forecast.
+Compares Baseline vs GreenOps using ISO 21031 SCI with carbon forecast data.
 """
 import sys
 import random
@@ -23,13 +23,13 @@ from data_sources.watttime_forecast import CarbonForecastProvider, demo_forecast
 def create_realistic_scenario(use_demo=True):
     """Create a realistic workload scenario based on typical batch jobs."""
     if use_demo:
-        # Use demo forecast (replace with real WattTime when credentials available)
+        # Use demo forecast
         forecast_slots = demo_forecast_slots(hours=24)
         provider = None
     else:
-        # Use real API (requires WATTTIME_USERNAME/PASSWORD)
+        # Use real API (Electricity Maps v5)
         provider = CarbonForecastProvider()
-        forecast_slots = provider.get_forecast_slots(hours=24)
+        forecast_slots = provider.get_forecast_slots()
     
     # Convert to engine Slots
     slots = [Slot(s["slot"], s["carbon_intensity_g_kwh"]) for s in forecast_slots]

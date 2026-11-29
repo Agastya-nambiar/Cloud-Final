@@ -2,7 +2,7 @@
 GreenOps Dashboard v2 — Production Live Website Dashboard
 Features:
   - ISO 21031 SCI per job (operational + embodied)
-  - WattTime marginal carbon forecast (real-time)
+  - Electricity Maps v5 carbon forecast (real-time)
   - Open Electricity historical grid data
   - Real-time scheduling decisions
   - Auto-refresh via manual button (no st_autorefresh component issues)
@@ -40,16 +40,15 @@ st.set_page_config(
 
 # ── Sidebar configuration ───────────────────────────────────────────────────
 st.sidebar.title("🌱 GreenOps v2")
-st.sidebar.caption("ISO 21031 SCI • WattTime Marginal • K3s on t3.micro")
+st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling • K3s on t3.micro")
 
 # Data source selection
 data_source = st.sidebar.selectbox(
     "Carbon Data Source",
-    ["Demo (realistic pattern)", "WattTime API (marginal)", "Open Electricity (NSW1)", "Electricity Maps (average)"],
-    help="Demo works without API keys. Open Electricity uses your API key. WattTime requires free account.",
+    ["Demo (realistic pattern)", "Open Electricity (NSW1)", "Electricity Maps v5"],
+    help="Demo works without API keys. Open Electricity and Electricity Maps v5 use your API keys.",
 )
 
-use_marginal = data_source not in ["Open Electricity (NSW1)", "Electricity Maps (average)"]
 use_demo = data_source == "Demo (realistic pattern)"
 use_open_electricity = data_source == "Open Electricity (NSW1)"
 
@@ -73,7 +72,7 @@ if st.sidebar.button("🔄 Refresh All Data"):
 
 # ── Fetch carbon forecast ──────────────────────────────────────────────────
 @st.cache_data(ttl=60)
-def get_carbon_forecast(use_marginal_flag: bool, use_demo_flag: bool, use_oe: bool):
+def get_carbon_forecast(use_demo_flag: bool, use_oe: bool):
     if use_demo_flag:
         slots = demo_forecast_slots(hours=24)
         return slots, "DEMO (realistic NSW pattern)"
@@ -100,17 +99,16 @@ def get_carbon_forecast(use_marginal_flag: bool, use_demo_flag: bool, use_oe: bo
 
     try:
         provider = CarbonForecastProvider()
-        provider.use_marginal = use_marginal_flag
-        slots = provider.get_forecast_slots(hours=24)
+        slots = provider.get_forecast_slots()
         return slots, provider._last_source
     except Exception as exc:
-        st.error(f"Carbon forecast unavailable: {exc}")
+        st.warning(f"Carbon forecast unavailable: {exc}")
         # Fallback to demo
         slots = demo_forecast_slots(hours=24)
         return slots, "DEMO (fallback)"
 
 
-forecast_slots, source = get_carbon_forecast(use_marginal, use_demo, use_open_electricity)
+forecast_slots, source = get_carbon_forecast(use_demo, use_open_electricity)
 
 # ── Build slots and workloads ──────────────────────────────────────────────
 slots = [Slot(s["slot"], s["carbon_intensity_g_kwh"]) for s in forecast_slots]
@@ -178,7 +176,7 @@ green_sci = [calc.calculate_sci(e) for e in green_exec]
 
 # ── Header metrics ────────────────────────────────────────────────────────
 st.title("🌱 GreenOps — Live SCI Carbon Dashboard")
-st.caption(f"ISO 21031 SCI | WattTime Marginal Forecast | {source} | Manual refresh")
+st.caption(f"ISO 21031 SCI | Carbon Forecast: {source} | Manual refresh")
 
 col1, col2, col3, col4, col5 = st.columns(5)
 

@@ -39,7 +39,7 @@ class WorkloadExecution:
     functional_unit: FunctionalUnit
     functional_units_completed: float  # e.g., 1 job, 1000 requests, 5 GB
     energy_kwh: float                  # MEASURED from Kepler (Joules / 3.6M)
-    carbon_intensity_g_per_kwh: float  # MARGINAL from WattTime at execution time
+    carbon_intensity_g_per_kwh: float  # Carbon intensity from Electricity Maps v5 or Open Electricity
     duration_seconds: float
     cpu_cores_reserved: float
     memory_gb_reserved: float
@@ -63,7 +63,7 @@ class SCICalculator:
     
     Where:
     - E = Energy consumed (kWh) - MEASURED via Kepler
-    - I = Marginal carbon intensity (gCO2eq/kWh) - from WattTime
+    - I = Carbon intensity (gCO2eq/kWh) - from Electricity Maps v5 or Open Electricity
     - M = Embodied emissions allocated to this workload (gCO2eq)
     - R = Functional units completed
     """
@@ -186,7 +186,7 @@ if __name__ == "__main__":
         functional_unit=FunctionalUnit.PER_JOB,
         functional_units_completed=1,
         energy_kwh=0.05,  # From Kepler measurement
-        carbon_intensity_g_per_kwh=520.0,  # WattTime marginal at execution
+        carbon_intensity_g_per_kwh=520.0,  # Carbon intensity at execution
         duration_seconds=300,
         cpu_cores_reserved=0.5,
         memory_gb_reserved=0.5,
