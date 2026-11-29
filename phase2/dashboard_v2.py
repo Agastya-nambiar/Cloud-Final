@@ -459,6 +459,11 @@ w_carbon = st.sidebar.slider(
     0.0, 5.0, 1.0, 0.1,
     help="Higher = prioritize low-carbon windows more aggressively",
 )
+w_util = st.sidebar.slider(
+    "Utilization weight",
+    0.0, 2.0, 0.5, 0.1,
+    help="Higher = keep resources busy, avoid idle time",
+)
 
 st.sidebar.divider()
 
