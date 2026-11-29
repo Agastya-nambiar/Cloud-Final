@@ -31,7 +31,7 @@ phase2/           GreenOps scheduling engine
     sci_calculator.py  ISO 21031 SCI calculator
     intensity.py       Carbon point validation
   data_sources/
-    watttime_forecast.py  Carbon intensity forecast (Electricity Maps v5)
+    electricity_maps.py  Carbon intensity forecast (Electricity Maps v5)
     open_electricity.py   Historical grid data (NSW1)
     ec2_metrics.py        EC2 CloudWatch telemetry
   dashboard_v2.py      Streamlit SCI dashboard

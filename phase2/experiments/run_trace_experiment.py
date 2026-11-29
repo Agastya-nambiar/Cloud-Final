@@ -11,7 +11,7 @@ from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
     DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator
 )
-from data_sources.watttime_forecast import demo_forecast_slots
+from data_sources.electricity_maps import demo_forecast_slots
 from experiments.alibaba_loader import load_alibaba_tasks, convert_to_engine_workloads
 
 

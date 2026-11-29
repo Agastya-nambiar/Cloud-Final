@@ -25,7 +25,7 @@ from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
     DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator,
 )
-from data_sources.watttime_forecast import (
+from data_sources.electricity_maps import (
     CarbonForecastProvider, demo_forecast_slots,
 )
 from data_sources.open_electricity import fetch_nsw_intensity_series, fetch_nsw_intensity

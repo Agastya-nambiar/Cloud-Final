@@ -13,7 +13,7 @@ from carbon_model.sci_calculator import (
     DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator
 )
 from greenops_scheduler.engine import Slot, Workload, schedule, summarize
-from data_sources.watttime_forecast import CarbonForecastProvider, demo_forecast_slots
+from data_sources.electricity_maps import CarbonForecastProvider, demo_forecast_slots
 
 router = APIRouter(prefix="/api/v1/sci", tags=["SCI"])
 

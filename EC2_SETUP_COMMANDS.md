@@ -89,14 +89,3 @@ curl https://api.YOUR_DOMAIN.com/api/v1/sci/health -H 'X-API-Key: teacher-demo-k
 ```
 
 ---
-
-## Step 5: Optional — WattTime API Keys
-
-```bash
-export WATTTIME_USERNAME="your_username"
-export WATTTIME_PASSWORD="your_password"
-echo 'export WATTTIME_USERNAME="your_username"' >> ~/.bashrc
-echo 'export WATTTIME_PASSWORD="your_password"' >> ~/.bashrc
-source ~/.bashrc
-kubectl rollout restart deployment/greenops-dashboard -n greenops
-```
