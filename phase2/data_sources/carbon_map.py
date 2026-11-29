@@ -40,9 +40,7 @@ def create_carbon_map(regions: List[RegionCarbon]):
             f"{'🟢 Good time to run' if r.carbon_intensity < 200 else '🟡 Moderate' if r.carbon_intensity < 400 else '🔴 High carbon'}"
             for r in regions
         ],
-        mode="markers+text",
-        textposition="top center",
-        textfont=dict(size=10, color="#333"),
+        mode="markers",
         marker=dict(
             size=14,
             color=intensities,
