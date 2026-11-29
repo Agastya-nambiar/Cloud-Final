@@ -504,10 +504,8 @@ greenops_results = schedule(workloads, slots, slot_hours, "greenops")
 weighted_results = schedule_with_weights(
     workloads, slots, slot_hours,
     w_carbon=w_carbon,
-    w_sla=w_sla,
-    w_util=w_util,
-    w_wait=w_wait,
-)
+        w_util=w_util,
+    )
 
 # ── SCI Calculator ────────────────────────────────────────────────────────
 hw = DEFAULT_T3_SMALL_HARDWARE
@@ -970,7 +968,7 @@ mr_col4.markdown(f"""
 
 # Weighted Scheduling Score results
 st.subheader("⚖️ Weighted Carbon Scheduling Score")
-weighted_results = schedule_with_weights(workloads, slots, slot_hours, w_carbon=w_carbon, w_sla=w_sla, w_util=w_util, w_wait=w_wait)
+weighted_results = schedule_with_weights(workloads, slots, slot_hours, w_carbon=w_carbon, w_util=w_util, )
 weighted_scheduled = [r for r in weighted_results if r["status"] == "SCHEDULED"]
 weighted_carbon = sum(r["carbon_g"] for r in weighted_results if r["status"] == "SCHEDULED")
 weighted_sla = sum(1 for r in weighted_results if r["status"] == "SLA_MISS")
