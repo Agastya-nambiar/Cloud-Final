@@ -24,9 +24,8 @@ sys.path.insert(0, str(ROOT))
 
 from greenops_scheduler.engine import (
     Slot, Workload, schedule, summarize,
-    schedule_multi_region, schedule_with_weighted_score,
+    schedule_multi_region, schedule_with_weights,
     schedule_with_splitting, schedule_with_carbon_budget,
-    schedule_with_weights,
     REGION_CARBON_MAP, get_region_multiplier, CarbonBudgetTracker,
 )
 from carbon_model.sci_calculator import (
