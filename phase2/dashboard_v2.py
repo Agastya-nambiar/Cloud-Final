@@ -200,23 +200,7 @@ if forecast_slots:
         except Exception:
             pass
 
-    # Best 6-hour window
-    intensities = [s["carbon_intensity_g_kwh"] for s in forecast_slots]
-    window_slots = 6 * 60 // 5  # 6 hours at 5-min resolution
-    best_avg = float('inf')
-    best_idx = 0
-    for i in range(len(intensities) - window_slots + 1):
-        wavg = sum(intensities[i:i + window_slots]) / window_slots
-        if wavg < best_avg:
-            best_avg = wavg
-            best_idx = i
-    col2.metric(
-        "🔮 Best 6h Window",
-        f'{best_avg:.0f} gCO₂eq/kWh',
-        delta=f'at {forecast_slots[best_idx]["timestamp"][11:16]}',
-        delta_color="normal",
-    )
-    col3.metric("📊 Data Source", source)
+    col2.metric("📊 Data Source", source)
 else:
     col1.error("No carbon data available")
 
