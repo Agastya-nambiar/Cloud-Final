@@ -315,59 +315,72 @@ if forecast_slots:
     df_forecast = pd.DataFrame(forecast_slots)
     df_forecast["timestamp"] = pd.to_datetime(df_forecast["timestamp"])
 
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=df_forecast["timestamp"],
-            y=df_forecast["carbon_intensity_g_kwh"],
-            mode="lines+markers",
-            name="Marginal Intensity (gCO₂eq/kWh)",
-            line=dict(color="#ef4444", width=2),
-            marker=dict(size=4),
+    # Remove inf/NaN values
+    df_forecast = df_forecast.replace([float("inf"), float("-inf")], float("nan")).dropna(
+        subset=["carbon_intensity_g_kwh"]
+    )
+
+    if len(df_forecast) == 0:
+        st.warning("No valid carbon data available")
+    else:
+        fig = go.Figure()
+        fig.add_trace(
+            go.Scatter(
+                x=df_forecast["timestamp"],
+                y=df_forecast["carbon_intensity_g_kwh"],
+                mode="lines+markers",
+                name="Carbon Intensity (gCO₂eq/kWh)",
+                line=dict(color="#ef4444", width=2),
+                marker=dict(size=4),
+            )
         )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=df_forecast["timestamp"],
-            y=df_forecast["percent_renewable"],
-            mode="lines",
-            name="% Renewable",
-            yaxis="y2",
-            line=dict(color="#10b981", width=1, dash="dot"),
+        fig.add_trace(
+            go.Scatter(
+                x=df_forecast["timestamp"],
+                y=df_forecast["percent_renewable"],
+                mode="lines",
+                name="% Renewable",
+                yaxis="y2",
+                line=dict(color="#10b981", width=1, dash="dot"),
+            )
         )
-    )
 
-    # Highlight best window
-    intensities = df_forecast["carbon_intensity_g_kwh"].values
-    window_slots = 6 * 60 // 5
-    best_avg = float("inf")
-    best_start = 0
-    for i in range(len(intensities) - window_slots + 1):
-        wavg = intensities[i : i + window_slots].mean()
-        if wavg < best_avg:
-            best_avg = wavg
-            best_start = i
+        # Highlight best window (only if enough data points)
+        intensities = df_forecast["carbon_intensity_g_kwh"].values
+        window_slots = min(6 * 60 // 5, len(intensities))  # 6 hours or available data
 
-    fig.add_vrect(
-        x0=df_forecast["timestamp"].iloc[best_start],
-        x1=df_forecast["timestamp"].iloc[best_start + window_slots - 1],
-        fillcolor="green",
-        opacity=0.1,
-        layer="below",
-        line_width=0,
-        annotation_text="Best 6h window",
-        annotation_position="top left",
-    )
+        if len(intensities) >= window_slots and window_slots > 1:
+            best_avg = float("inf")
+            best_start = 0
+            for i in range(len(intensities) - window_slots + 1):
+                wavg = intensities[i : i + window_slots].mean()
+                if wavg < best_avg:
+                    best_avg = wavg
+                    best_start = i
 
-    fig.update_layout(
-        yaxis=dict(title="gCO₂eq/kWh", side="left"),
-        yaxis2=dict(title="% Renewable", side="right", overlaying="y", range=[0, 100]),
-        xaxis=dict(title="Time (UTC)"),
-        height=400,
-        hovermode="x unified",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    )
-    st.plotly_chart(fig, use_container_width=True)
+            end_idx = min(best_start + window_slots - 1, len(df_forecast) - 1)
+            fig.add_vrect(
+                x0=df_forecast["timestamp"].iloc[best_start],
+                x1=df_forecast["timestamp"].iloc[end_idx],
+                fillcolor="green",
+                opacity=0.1,
+                layer="below",
+                line_width=0,
+                annotation_text="Best window",
+                annotation_position="top left",
+            )
+
+        fig.update_layout(
+            yaxis=dict(title="gCO₂eq/kWh", side="left"),
+            yaxis2=dict(title="% Renewable", side="right", overlaying="y", range=[0, 100]),
+            xaxis=dict(title="Time (UTC)"),
+            height=400,
+            hovermode="x unified",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        )
+        st.plotly_chart(fig, use_container_width=True)
+else:
+    st.info("No carbon data available. Select a data source and click Refresh.")
 
 # ── Scheduling Results Table ──────────────────────────────────────────────
 st.divider()
