@@ -233,20 +233,33 @@ header {visibility: hidden;}
     font-size: 0.875rem;
 }
 
-/* Ensure sidebar toggle button is visible */
+/* Ensure sidebar toggle button is ALWAYS visible and clickable */
 [data-testid="collapsedControl"] {
+    position: fixed !important;
+    top: 80px !important;
+    left: 0 !important;
+    z-index: 9999 !important;
     display: flex !important;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 0 8px 8px 0;
+    align-items: center !important;
+    justify-content: center !important;
+    background: var(--bg-secondary) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 0 8px 8px 0 !important;
     color: var(--text-primary) !important;
+    width: 44px !important;
+    height: 44px !important;
 }
 
 [data-testid="collapsedControl"] svg {
     color: var(--text-primary) !important;
     fill: var(--text-primary) !important;
+    width: 20px !important;
+    height: 20px !important;
+}
+
+[data-testid="collapsedControl"]:hover {
+    background: var(--bg-tertiary) !important;
+    border-color: var(--accent) !important;
 }
 
 [data-testid="stSidebar"][aria-expanded="false"] {
@@ -256,6 +269,11 @@ header {visibility: hidden;}
 
 [data-testid="stSidebar"][aria-expanded="true"] {
     margin-left: 0 !important;
+}
+
+/* Override Streamlit's default collapsed state behavior */
+.stApp > header {
+    background: transparent !important;
 }
 
 /* Toggle switch */
