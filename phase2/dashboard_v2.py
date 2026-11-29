@@ -26,7 +26,7 @@ from carbon_model.sci_calculator import (
     DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator,
 )
 from data_sources.electricity_maps import (
-    CarbonForecastProvider, demo_forecast_slots,
+    CarbonForecastProvider, demo_forecast_slots, ElectricityMapsClient,
 )
 from data_sources.open_electricity import fetch_nsw_intensity_series, fetch_nsw_intensity
 
@@ -188,6 +188,16 @@ if forecast_slots:
         delta=f'{latest.get("percent_renewable", 0):.0f}% renewable',
         delta_color="inverse",
     )
+
+    # Carbon-Free Share from Electricity Maps v5
+    if source == "Electricity Maps v5":
+        try:
+            em = ElectricityMapsClient()
+            cf = em.get_carbon_free_share(zone="AU-NSW")
+            cf_percent = cf.get("carbon_free_percent", 0)
+            col1.caption(f"🟢 Carbon-Free: {cf_percent:.0f}%")
+        except Exception:
+            pass
 
     # Best 6-hour window
     intensities = [s["carbon_intensity_g_kwh"] for s in forecast_slots]

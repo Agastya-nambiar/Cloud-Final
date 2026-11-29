@@ -55,6 +55,20 @@ class ElectricityMapsClient:
             ))
         return forecasts
 
+    def get_carbon_free_share(self, zone: str = "AU-NSW") -> dict:
+        """Get carbon-free energy percentage (renewables + nuclear)."""
+        resp = self._session.get(
+            f"{self.BASE_URL}/carbon-free-energy/actuals/latest",
+            headers=self._headers(),
+            params={"zone": zone},
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        return {
+            "carbon_free_percent": data["data"]["value"],
+            "timestamp": data["data"]["datetime"],
+        }
+
 
 # Unified interface for scheduler
 class CarbonForecastProvider:
