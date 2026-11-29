@@ -1162,6 +1162,6 @@ st.divider()
 st.markdown("""
 <div style="text-align: center; padding: 2rem; color: var(--text-secondary); font-size: 0.875rem;">
     <p><strong>GreenOps v4</strong> • ISO 21031 SCI • Carbon-Aware Scheduling</p>
-    <p>Built with Streamlit • Deployed on AWS K3s • Data: Open Electricity + WattTime</p>
+    <p>Built with Streamlit • Deployed on AWS K8s • Data: Open Electricity + WattTime</p>
 </div>
 """, unsafe_allow_html=True)
