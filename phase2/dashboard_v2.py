@@ -460,18 +460,6 @@ green_exec = results_to_executions(greenops_results, "greenops")
 base_sci = [calc.calculate_sci(e) for e in base_exec]
 green_sci = [calc.calculate_sci(e) for e in green_exec]
 
-# ── Theme toggle toggle (top-right) ─────────────────────────────────────────
-theme_col_left, theme_col_right = st.columns([6, 1])
-with theme_col_right:
-    theme_toggle = st.checkbox(
-        "🌙 Dark" if st.session_state.theme == "light" else "☀️ Light",
-        value=(st.session_state.theme == "dark"),
-        key="theme_toggle_top",
-    )
-    if theme_toggle != (st.session_state.theme == "dark"):
-        st.session_state.theme = "dark" if theme_toggle else "light"
-        st.rerun()
-
 # ── Header ──────────────────────────────────────────────────────────────────
 st.markdown("""
 <div class="hero">
