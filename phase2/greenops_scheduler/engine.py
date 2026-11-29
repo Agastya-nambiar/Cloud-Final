@@ -344,28 +344,27 @@ def schedule_multi_region(workloads: Iterable[Workload],
     return all_results
 
 
-def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[Slot],
-                                  slot_hours: float = 1.0,
-                                  strategy: str = "greenops") -> list[dict]:
-    """Schedule using Weighted Carbon Scheduling Score.
+def schedule_with_weights(workloads: Iterable[Workload], slots: Iterable[Slot],
+                           slot_hours: float = 1.0,
+                           w_carbon: float = 1.0,
+                           w_sla: float = 10.0,
+                           w_util: float = 0.5,
+                           w_wait: float = 0.1) -> list[dict]:
+    """Schedule using weighted multi-objective scoring.
     
-    Score = Carbon Intensity × Energy / Time Remaining Until Deadline
+    Score = w_carbon * carbon_score + w_sla * urgency_score + w_util * utilization_penalty + w_wait * wait_penalty
     
-    This balances carbon awareness with SLA urgency - flexible workloads
-    wait for low-carbon windows, while urgent jobs run sooner even if carbon
-    is higher.
+    This balances carbon awareness with SLA urgency, resource utilization, and queue waiting time.
     """
     workloads, slots = list(workloads), sorted(slots, key=lambda x: x.index)
     if slot_hours <= 0:
         raise ValueError("slot_hours must be positive")
-    if strategy not in {"baseline", "greenops"}:
-        raise ValueError("strategy must be baseline or greenops")
     
     by_index = {s.index: s for s in slots}
     occupied: set[int] = set()
     results = []
     
-    # Sort by deadline first (inflexible jobs first), then by score
+    # Sort by deadline first (inflexible jobs first), then by release time
     for w in sorted(workloads, key=lambda x: (x.deadline_slot, x.release_slot, x.workload_id)):
         candidates = []
         latest_start = w.deadline_slot - w.duration_slots
@@ -373,11 +372,32 @@ def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[
             span = range(start, start + w.duration_slots)
             if all(i in by_index and i not in occupied for i in span):
                 intensity = sum(by_index[i].carbon_intensity for i in span) / w.duration_slots
-                # Apply region multiplier for flexible workloads
                 if w.flexible:
                     intensity = _carbon_with_region(intensity, w.region)
-                score = calculate_scheduling_score(w, intensity, start)
-                candidates.append((start, intensity, score))
+                
+                # Calculate multi-objective score
+                energy = w.average_power_w * w.duration_slots / 1000.0
+                
+                # Carbon score: lower is better
+                carbon_score = intensity * energy
+                
+                # Urgency score: higher urgency = higher score (run sooner)
+                time_remaining = w.deadline_slot - start
+                urgency_score = 1.0 / max(time_remaining, 1)
+                
+                # Utilization penalty: higher utilization = lower score (avoid overloading)
+                util_score = w.average_power_w / 1000.0
+                
+                # Wait penalty: waiting longer = higher score
+                wait_penalty = start - w.release_slot
+                
+                # Combined score (lower is better)
+                total_score = (w_carbon * carbon_score + 
+                              w_sla * urgency_score +
+                              w_util * util_score +
+                              w_wait * wait_penalty)
+                
+                candidates.append((start, intensity, total_score))
         
         if not candidates:
             results.append({"workload_id": w.workload_id, "status": "SLA_MISS",
@@ -388,9 +408,9 @@ def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[
                             "scheduling_score": None})
             continue
         
-        # Choose lowest score (best balance of carbon + urgency)
+        # Choose lowest total score
         chosen = min(candidates, key=lambda x: x[2])
-        start, intensity, score = chosen
+        start, intensity, total_score = chosen
         for i in range(start, start + w.duration_slots):
             occupied.add(i)
         energy = _energy_kwh(w, slot_hours)
@@ -418,7 +438,7 @@ def schedule_with_weighted_score(workloads: Iterable[Workload], slots: Iterable[
                         "operational_gco2": round(_sci_result.operational_gco2, 4),
                         "embodied_gco2": round(_sci_result.embodied_gco2, 4),
                         "region": w.region,
-                        "scheduling_score": round(score, 4)})
+                        "scheduling_score": round(total_score, 4)})
     
     return results
 

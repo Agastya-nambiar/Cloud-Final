@@ -26,6 +26,7 @@ from greenops_scheduler.engine import (
     Slot, Workload, schedule, summarize,
     schedule_multi_region, schedule_with_weighted_score,
     schedule_with_splitting, schedule_with_carbon_budget,
+    schedule_with_weights,
     REGION_CARBON_MAP, get_region_multiplier, CarbonBudgetTracker,
 )
 from carbon_model.sci_calculator import (
@@ -238,16 +239,18 @@ header {visibility: hidden;}
     position: fixed !important;
     top: 80px !important;
     left: 0 !important;
-    z-index: 9999 !important;
+    z-index: 99999 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     background: var(--bg-secondary) !important;
-    border: 1px solid var(--border) !important;
+    border: 2px solid var(--border) !important;
     border-radius: 0 8px 8px 0 !important;
     color: var(--text-primary) !important;
     width: 44px !important;
     height: 44px !important;
+    cursor: pointer !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important;
 }
 
 [data-testid="collapsedControl"] svg {
@@ -260,14 +263,21 @@ header {visibility: hidden;}
 [data-testid="collapsedControl"]:hover {
     background: var(--bg-tertiary) !important;
     border-color: var(--accent) !important;
+    transform: scale(1.05) !important;
 }
 
 [data-testid="stSidebar"][aria-expanded="false"] {
     margin-left: -20rem !important;
-    transition: margin 0.3s ease;
+    transition: margin 0.3s ease !important;
 }
 
 [data-testid="stSidebar"][aria-expanded="true"] {
+    margin-left: 0 !important;
+    transition: margin 0.3s ease !important;
+}
+
+/* Force show toggle when sidebar collapsed */
+[data-testid="stSidebar"][aria-expanded="false"] ~ .main {
     margin-left: 0 !important;
 }
 
@@ -465,6 +475,15 @@ slot_hours = 5 / 60
 # ── Run both strategies ───────────────────────────────────────────────────
 baseline_results = schedule(workloads, slots, slot_hours, "baseline")
 greenops_results = schedule(workloads, slots, slot_hours, "greenops")
+
+# Weighted scheduling with user-defined weights
+weighted_results = schedule_with_weights(
+    workloads, slots, slot_hours,
+    w_carbon=w_carbon,
+    w_sla=w_sla,
+    w_util=w_util,
+    w_wait=w_wait,
+)
 
 # ── SCI Calculator ────────────────────────────────────────────────────────
 hw = DEFAULT_T3_SMALL_HARDWARE
@@ -927,7 +946,7 @@ mr_col4.markdown(f"""
 
 # Weighted Scheduling Score results
 st.subheader("⚖️ Weighted Carbon Scheduling Score")
-weighted_results = schedule_with_weighted_score(workloads, slots, slot_hours, "greenops")
+weighted_results = schedule_with_weights(workloads, slots, slot_hours, w_carbon=w_carbon, w_sla=w_sla, w_util=w_util, w_wait=w_wait)
 weighted_scheduled = [r for r in weighted_results if r["status"] == "SCHEDULED"]
 weighted_carbon = sum(r["carbon_g"] for r in weighted_results if r["status"] == "SCHEDULED")
 weighted_sla = sum(1 for r in weighted_results if r["status"] == "SLA_MISS")
