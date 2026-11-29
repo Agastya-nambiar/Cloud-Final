@@ -220,7 +220,6 @@ if forecast_slots:
     else:
         col2.metric("📊 Data Source", source)
 else:
-else:
     col1.error("No carbon data available")
 
 base_sum = summarize(baseline_results)
