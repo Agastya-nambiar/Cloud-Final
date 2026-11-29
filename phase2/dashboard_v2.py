@@ -1,11 +1,12 @@
 """
-GreenOps Dashboard v2 — Production Live Website Dashboard
+GreenOps Dashboard v3 — Production Live Website Dashboard
 Features:
   - ISO 21031 SCI per job (operational + embodied)
   - Electricity Maps v5 carbon forecast (real-time)
   - Open Electricity historical grid data
   - Real-time scheduling decisions
-  - Auto-refresh via manual button (no st_autorefresh component issues)
+  - Auto-refresh via manual button
+  - Modern UI with custom CSS
 """
 from pathlib import Path
 import sys
@@ -23,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 from greenops_scheduler.engine import Slot, Workload, schedule, summarize
 from carbon_model.sci_calculator import (
     SCICalculator, WorkloadExecution, FunctionalUnit,
-    DEFAULT_T3_MICRO_HARDWARE, create_sci_calculator,
+    DEFAULT_T3_SMALL_HARDWARE, create_sci_calculator,
 )
 from data_sources.electricity_maps import (
     CarbonForecastProvider, demo_forecast_slots, ElectricityMapsClient,
@@ -39,39 +40,175 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# ── Sidebar configuration ───────────────────────────────────────────────────
-st.sidebar.title("🌱 GreenOps v2")
-st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling • K3s on t3.small")
+# ── Custom CSS ──────────────────────────────────────────────────────────────
+st.markdown("""
+<style>
+/* Import Google Fonts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
 
-# Data source selection
-data_source = st.sidebar.selectbox(
-    "Carbon Data Source",
-    ["Demo (realistic pattern)", "Open Electricity (NSW1)", "Electricity Maps v5"],
-    help="Demo works without API keys. Open Electricity and Electricity Maps v5 use your API keys.",
-)
+/* Global styles */
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+}
 
-use_demo = data_source == "Demo (realistic pattern)"
-use_open_electricity = data_source == "Open Electricity (NSW1)"
+/* Hide Streamlit branding */
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
+header {visibility: hidden;}
 
-# SCI weights
-st.sidebar.divider()
-st.sidebar.subheader("SCI Weights")
-w_carbon = st.sidebar.slider("Carbon weight", 0.0, 5.0, 1.0, 0.1)
-w_sla = st.sidebar.slider("SLA miss penalty", 1.0, 20.0, 10.0, 1.0)
-w_util = st.sidebar.slider("Utilization weight", 0.0, 2.0, 0.5, 0.1)
-w_wait = st.sidebar.slider("Queue wait weight", 0.0, 1.0, 0.1, 0.05)
+/* Main container */
+.main > div {
+    padding-top: 2rem;
+}
 
-# Hardware config
-st.sidebar.divider()
-st.sidebar.subheader("Hardware (t3.small)")
-pue = st.sidebar.number_input("PUE", 1.0, 2.0, 1.15, 0.01)
-cpu_embodied = st.sidebar.number_input("CPU embodied (kgCO2eq)", 50.0, 500.0, 150.0, 10.0)
+/* Hero header */
+.hero {
+    background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #06b6d4 100%);
+    padding: 2.5rem 2rem;
+    border-radius: 16px;
+    margin-bottom: 2rem;
+    color: white;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+.hero h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: -0.5px;
+}
+.hero p {
+    font-size: 1.1rem;
+    margin: 0.5rem 0 0;
+    opacity: 0.9;
+}
 
-# Manual refresh
-if st.sidebar.button("🔄 Refresh All Data"):
-    st.rerun()
+/* Metric cards */
+.metric-card {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    backdrop-filter: blur(10px);
+    transition: transform 0.2s ease;
+}
+.metric-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+}
+.metric-card h3 {
+    margin: 0 0 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+}
+.metric-card .value {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #fff;
+    margin: 0;
+}
+.metric-card .delta {
+    font-size: 0.875rem;
+    font-weight: 500;
+    margin-top: 0.5rem;
+}
+.metric-card .delta.positive {
+    color: #22c55e;
+}
+.metric-card .delta.negative {
+    color: #ef4444;
+}
+.metric-card .delta.neutral {
+    color: #94a3b8;
+}
 
-# ── Fetch carbon forecast ──────────────────────────────────────────────────
+/* Section headers */
+.section-header {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 2rem 0 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.section-header::before {
+    content: "";
+    width: 4px;
+    height: 24px;
+    background: linear-gradient(135deg, #1e3a8a, #06b6d4);
+    border-radius: 2px;
+}
+
+/* Info cards */
+.info-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+}
+.info-card h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+.info-card p {
+    margin: 0.25rem 0;
+    color: #64748b;
+    font-size: 0.875rem;
+}
+
+/* Sidebar styling */
+[data-testid="stSidebar"] {
+    background: #f8fafc;
+    border-right: 1px solid #e2e8f0;
+}
+[data-testid="stSidebar"] .stSelectbox label {
+    font-weight: 600;
+    color: #334155;
+    font-size: 0.875rem;
+}
+
+/* Button styling */
+.stButton > button {
+    background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 0.75rem 1.5rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    width: 100%;
+    transition: all 0.2s ease;
+}
+.stButton > button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 25px -5px rgba(30, 58, 138, 0.4);
+}
+
+/* Plotly chart container */
+.js-plotly-plot {
+    border-radius: 12px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+/* Table styling */
+.dataframe {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# ── Imports after CSS ────────────────────────────────────────────────────────
+
+# ── Forecast data ─────────────────────────────────────────────────────────────
 @st.cache_data(ttl=60)
 def get_carbon_forecast(use_demo_flag: bool, use_oe: bool):
     if use_demo_flag:
@@ -94,7 +231,6 @@ def get_carbon_forecast(use_demo_flag: bool, use_oe: bool):
             return slots, "Open Electricity (NSW1)"
         except Exception as exc:
             st.warning(f"Open Electricity unavailable: {exc}")
-            # Fallback to demo
             slots = demo_forecast_slots(hours=24)
             return slots, "DEMO (fallback)"
 
@@ -104,36 +240,94 @@ def get_carbon_forecast(use_demo_flag: bool, use_oe: bool):
         return slots, provider._last_source
     except Exception as exc:
         st.warning(f"Carbon forecast unavailable: {exc}")
-        # Fallback to demo
         slots = demo_forecast_slots(hours=24)
         return slots, "DEMO (fallback)"
 
 
+# ── Sidebar configuration ───────────────────────────────────────────────────
+st.sidebar.title("🌱 GreenOps v3")
+st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling")
+
+st.sidebar.divider()
+
+st.sidebar.subheader("📊 Carbon Data Source")
+data_source = st.sidebar.selectbox(
+    "Select data source",
+    ["Demo (realistic pattern)", "Open Electricity (NSW1)", "Electricity Maps v5"],
+    help="Demo works without API keys. Live sources require API keys.",
+)
+
+use_demo = data_source == "Demo (realistic pattern)"
+use_open_electricity = data_source == "Open Electricity (NSW1)"
+
+st.sidebar.divider()
+
+st.sidebar.subheader("⚙️ Scheduling Weights")
+st.sidebar.caption("Adjust how the scheduler prioritizes different factors")
+
+w_carbon = st.sidebar.slider(
+    "Carbon weight",
+    0.0, 5.0, 1.0, 0.1,
+    help="Higher = prioritize low-carbon windows more aggressively",
+)
+w_sla = st.sidebar.slider(
+    "SLA miss penalty",
+    1.0, 20.0, 10.0, 1.0,
+    help="Higher = avoid missing deadlines at all costs",
+)
+w_util = st.sidebar.slider(
+    "Utilization weight",
+    0.0, 2.0, 0.5, 0.1,
+    help="Higher = keep resources busy, avoid idle time",
+)
+w_wait = st.sidebar.slider(
+    "Queue wait weight",
+    0.0, 1.0, 0.1, 0.05,
+    help="Higher = minimize how long jobs wait before starting",
+)
+
+st.sidebar.divider()
+
+st.sidebar.subheader("🖥️ Hardware Config")
+pue = st.sidebar.number_input(
+    "PUE", 1.0, 2.0, 1.04, 0.01,
+    help="Power Usage Effectiveness — datacenter efficiency. Lower = more efficient.",
+)
+cpu_embodied = st.sidebar.number_input(
+    "CPU embodied (kgCO₂eq)", 50.0, 500.0, 150.0, 10.0,
+    help="Carbon emitted to manufacture the CPU",
+)
+
+st.sidebar.divider()
+
+if st.sidebar.button("🔄 Refresh All Data", use_container_width=True):
+    st.rerun()
+
+# ── Fetch carbon forecast ───────────────────────────────────────────────────
 forecast_slots, source = get_carbon_forecast(use_demo, use_open_electricity)
 
-# ── Build slots and workloads ──────────────────────────────────────────────
+# ── Build slots and workloads ───────────────────────────────────────────────
 slots = [Slot(s["slot"], s["carbon_intensity_g_kwh"]) for s in forecast_slots]
 
-# Realistic workloads based on Alibaba/Google trace patterns
 workloads = [
-    Workload("etl-daily", 0, 4, 48, 120, True),      # flexible, low power
-    Workload("ml-training", 2, 6, 72, 200, True),    # flexible, med power
-    Workload("report-gen", 0, 2, 24, 80, False),     # INFLEXIBLE
-    Workload("backup-night", 20, 3, 96, 60, True),   # flexible, low power
-    Workload("data-sync", 6, 2, 36, 90, True),       # flexible
-    Workload("cleanup-hourly", 1, 1, 20, 50, False), # INFLEXIBLE
+    Workload("etl-daily", 0, 4, 48, 120, True),
+    Workload("ml-training", 2, 6, 72, 200, True),
+    Workload("report-gen", 0, 2, 24, 80, False),
+    Workload("backup-night", 20, 3, 96, 60, True),
+    Workload("data-sync", 6, 2, 36, 90, True),
+    Workload("cleanup-hourly", 1, 1, 20, 50, False),
     Workload("analytics-batch", 8, 4, 60, 110, True),
     Workload("log-processing", 12, 3, 48, 70, True),
 ]
 
-slot_hours = 5 / 60  # 5-minute slots
+slot_hours = 5 / 60
 
 # ── Run both strategies ───────────────────────────────────────────────────
 baseline_results = schedule(workloads, slots, slot_hours, "baseline")
 greenops_results = schedule(workloads, slots, slot_hours, "greenops")
 
 # ── SCI Calculator ────────────────────────────────────────────────────────
-hw = DEFAULT_T3_MICRO_HARDWARE
+hw = DEFAULT_T3_SMALL_HARDWARE
 hw.pue = pue
 hw.cpu_embodied_kgco2 = cpu_embodied
 calc = create_sci_calculator(hw)
@@ -142,7 +336,6 @@ intensity_by_slot = {s["slot"]: s["carbon_intensity_g_kwh"] for s in forecast_sl
 
 
 def results_to_executions(results, strategy_name):
-    """Convert scheduler results to SCI WorkloadExecution objects."""
     executions = []
     for r in results:
         if r["status"] != "SCHEDULED":
@@ -175,81 +368,127 @@ green_exec = results_to_executions(greenops_results, "greenops")
 base_sci = [calc.calculate_sci(e) for e in base_exec]
 green_sci = [calc.calculate_sci(e) for e in green_exec]
 
-# ── Header metrics ────────────────────────────────────────────────────────
-st.title("🌱 GreenOps — Live SCI Carbon Dashboard")
-st.caption(f"ISO 21031 SCI | Carbon Forecast: {source} | Manual refresh")
+# ── Header ──────────────────────────────────────────────────────────────────
+st.markdown("""
+<div class="hero">
+    <h1>🌱 GreenOps v3</h1>
+    <p>Carbon-Aware Workload Scheduling • ISO 21031 SCI • Live on AWS K3s</p>
+</div>
+""", unsafe_allow_html=True)
+
+# ── Top Metrics ─────────────────────────────────────────────────────────────
+base_sum = summarize(baseline_results)
+green_sum = summarize(greenops_results)
+
+base_avg = sum(s.sci_per_unit for s in base_sci) / max(1, len(base_sci)) if base_sci else 0
+green_avg = sum(s.sci_per_unit for s in green_sci) / max(1, len(green_sci)) if green_sci else 0
+reduction = (base_avg - green_avg) / base_avg * 100 if base_avg > 0 else 0
 
 col1, col2, col3, col4, col5 = st.columns(5)
 
 if forecast_slots:
     latest = forecast_slots[0]
-    col1.metric(
-        "⚡ Marginal Intensity (now)",
-        f'{latest["carbon_intensity_g_kwh"]:.0f} gCO₂eq/kWh',
-        delta=f'{latest.get("percent_renewable", 0):.0f}% renewable',
-        delta_color="inverse",
-    )
+    col1.markdown(f"""
+    <div class="metric-card">
+        <h3>⚡ Marginal Intensity</h3>
+        <div class="value">{latest['carbon_intensity_g_kwh']:.0f}</div>
+        <div class="delta {'positive' if latest.get('percent_renewable', 0) > 40 else 'negative'}">
+            {latest.get('percent_renewable', 0):.0f}% renewable
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    # Carbon-Free Share from Electricity Maps v5
     if source == "Electricity Maps v5":
         try:
             em = ElectricityMapsClient()
             cf = em.get_carbon_free_share(zone="AU-NSW")
             cf_percent = cf.get("carbon_free_percent", 0)
-            col1.caption(f"🟢 Carbon-Free: {cf_percent:.0f}%")
+            col1.markdown(f"""
+            <div class="metric-card" style="margin-top: 1rem;">
+                <h3>🟢 Carbon-Free Share</h3>
+                <div class="value">{cf_percent:.0f}%</div>
+            </div>
+            """, unsafe_allow_html=True)
         except Exception:
             pass
 
-    # Best 6-hour window (demo data only)
+    # Best 6-hour window (demo only)
     if use_demo:
         intensities = [s["carbon_intensity_g_kwh"] for s in forecast_slots]
-        window_slots = 6 * 60 // 5  # 6 hours at 5-min resolution
+        window_slots = 6 * 60 // 5
         best_avg = float("inf")
         best_idx = 0
         for i in range(len(intensities) - window_slots + 1):
-            wavg = sum(intensities[i : i + window_slots]) / window_slots
+            wavg = sum(intensities[i:i + window_slots]) / window_slots
             if wavg < best_avg:
                 best_avg = wavg
                 best_idx = i
-        col2.metric(
-            "🔮 Best 6h Window",
-            f"{best_avg:.0f} gCO₂eq/kWh",
-            delta=f"at {forecast_slots[best_idx]['timestamp'][11:16]}",
-            delta_color="normal",
-        )
+        col2.markdown(f"""
+        <div class="metric-card">
+            <h3>🔮 Best 6h Window</h3>
+            <div class="value">{best_avg:.0f}</div>
+            <div class="delta neutral">gCO₂eq/kWh</div>
+        </div>
+        """, unsafe_allow_html=True)
     else:
-        col2.metric("📊 Data Source", source)
-else:
-    col1.error("No carbon data available")
+        col2.markdown(f"""
+        <div class="metric-card">
+            <h3>📊 Data Source</h3>
+            <div class="value">{source}</div>
+        </div>
+        """, unsafe_allow_html=True)
 
-base_sum = summarize(baseline_results)
-green_sum = summarize(greenops_results)
+col3.markdown(f"""
+<div class="metric-card">
+    <h3>📋 Baseline SCI</h3>
+    <div class="value">{base_avg:.2f}</div>
+    <div class="delta neutral">gCO₂eq/job</div>
+</div>
+""", unsafe_allow_html=True)
 
-col4.metric(
-    "📋 Baseline SCI",
-    f'{sum(s.sci_per_unit for s in base_sci) / max(1, len(base_sci)):.1f} g/job',
-)
-col5.metric(
-    "📋 GreenOps SCI",
-    f'{sum(s.sci_per_unit for s in green_sci) / max(1, len(green_sci)):.1f} g/job',
-)
+col4.markdown(f"""
+<div class="metric-card">
+    <h3>🌱 GreenOps SCI</h3>
+    <div class="value">{green_avg:.2f}</div>
+    <div class="delta {'positive' if reduction > 0 else 'negative'}">{reduction:+.1f}%</div>
+</div>
+""", unsafe_allow_html=True)
 
-# ── SCI Comparison Charts ─────────────────────────────────────────────────
-st.divider()
-st.subheader("📐 Software Carbon Intensity (ISO 21031)")
+col5.markdown(f"""
+<div class="metric-card">
+    <h3>📈 Workloads</h3>
+    <div class="value">{len(workloads)}</div>
+    <div class="delta neutral">{green_sum['scheduled']}/{green_sum['workloads']} scheduled</div>
+</div>
+""", unsafe_allow_html=True)
+
+# ── SCI Comparison Charts ───────────────────────────────────────────────────
+st.markdown('<div class="section-header">📐 Software Carbon Intensity (ISO 21031)</div>', unsafe_allow_html=True)
 
 if base_sci and green_sci:
-    base_avg = sum(s.sci_per_unit for s in base_sci) / len(base_sci)
-    green_avg = sum(s.sci_per_unit for s in green_sci) / len(green_sci)
-    reduction = (base_avg - green_avg) / base_avg * 100 if base_avg > 0 else 0
-
     m1, m2, m3 = st.columns(3)
-    m1.metric("Baseline SCI (avg)", f"{base_avg:.2f} gCO₂eq/job")
-    m2.metric("GreenOps SCI (avg)", f"{green_avg:.2f} gCO₂eq/job")
-    m3.metric("SCI Reduction", f"{reduction:.1f}%",
-              delta_color="normal" if reduction > 0 else "inverse")
+    m1.markdown(f"""
+    <div class="metric-card">
+        <h3>Baseline SCI (avg)</h3>
+        <div class="value">{base_avg:.2f}</div>
+        <div class="delta neutral">gCO₂eq/job</div>
+    </div>
+    """, unsafe_allow_html=True)
+    m2.markdown(f"""
+    <div class="metric-card">
+        <h3>GreenOps SCI (avg)</h3>
+        <div class="value">{green_avg:.2f}</div>
+        <div class="delta {'positive' if reduction > 0 else 'negative'}">{reduction:+.1f}%</div>
+    </div>
+    """, unsafe_allow_html=True)
+    m3.markdown(f"""
+    <div class="metric-card">
+        <h3>Carbon Reduction</h3>
+        <div class="value">{abs(reduction):.1f}%</div>
+        <div class="delta {'positive' if reduction > 0 else 'negative'}">{'Improvement' if reduction > 0 else 'Regression'}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    # Per-job SCI chart
     sci_df = pd.DataFrame(
         [
             {
@@ -286,10 +525,15 @@ if base_sci and green_sci:
         title="SCI per Job: Baseline vs GreenOps",
         color_discrete_map={"Baseline": "#ef4444", "GreenOps": "#10b981"},
     )
-    fig_sci.update_layout(xaxis_tickangle=-45, height=400)
+    fig_sci.update_layout(
+        xaxis_tickangle=-45,
+        height=400,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter", size=12),
+    )
     st.plotly_chart(fig_sci, use_container_width=True)
 
-    # SCI breakdown (operational vs embodied)
     fig_breakdown = go.Figure()
     for strategy, sci_list in [("Baseline", base_sci), ("GreenOps", green_sci)]:
         jobs = [
@@ -317,25 +561,22 @@ if base_sci and green_sci:
         title="SCI Breakdown: Operational vs Embodied Carbon",
         height=400,
         xaxis_tickangle=-45,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter", size=12),
     )
     st.plotly_chart(fig_breakdown, use_container_width=True)
 
-# ── Carbon Forecast Chart ─────────────────────────────────────────────────
+# ── Carbon Forecast Chart ───────────────────────────────────────────────────
 st.divider()
-st.subheader("📈 24-Hour Marginal Carbon Forecast")
+st.markdown('<div class="section-header">📈 24-Hour Marginal Carbon Forecast</div>', unsafe_allow_html=True)
 
 if forecast_slots:
     df_forecast = pd.DataFrame(forecast_slots)
     df_forecast["timestamp"] = pd.to_datetime(df_forecast["timestamp"])
+    df_forecast = df_forecast.replace([float("inf"), float("-inf")], float("nan")).dropna(subset=["carbon_intensity_g_kwh"])
 
-    # Remove inf/NaN values
-    df_forecast = df_forecast.replace([float("inf"), float("-inf")], float("nan")).dropna(
-        subset=["carbon_intensity_g_kwh"]
-    )
-
-    if len(df_forecast) == 0:
-        st.warning("No valid carbon data available")
-    else:
+    if len(df_forecast) > 0:
         fig = go.Figure()
         fig.add_trace(
             go.Scatter(
@@ -358,30 +599,28 @@ if forecast_slots:
             )
         )
 
-        # Highlight best window (only if enough data points)
         intensities = df_forecast["carbon_intensity_g_kwh"].values
-        window_slots = min(6 * 60 // 5, len(intensities))  # 6 hours or available data
-
-        if len(intensities) >= window_slots and window_slots > 1:
-            best_avg = float("inf")
-            best_start = 0
-            for i in range(len(intensities) - window_slots + 1):
-                wavg = intensities[i : i + window_slots].mean()
-                if wavg < best_avg:
-                    best_avg = wavg
-                    best_start = i
-
-            end_idx = min(best_start + window_slots - 1, len(df_forecast) - 1)
-            fig.add_vrect(
-                x0=df_forecast["timestamp"].iloc[best_start],
-                x1=df_forecast["timestamp"].iloc[end_idx],
-                fillcolor="green",
-                opacity=0.1,
-                layer="below",
-                line_width=0,
-                annotation_text="Best window",
-                annotation_position="top left",
-            )
+        if len(intensities) > 0:
+            window_slots = min(6 * 60 // 5, len(intensities))
+            if len(intensities) >= window_slots and window_slots > 1:
+                best_avg = float("inf")
+                best_start = 0
+                for i in range(len(intensities) - window_slots + 1):
+                    wavg = intensities[i : i + window_slots].mean()
+                    if wavg < best_avg:
+                        best_avg = wavg
+                        best_start = i
+                end_idx = min(best_start + window_slots - 1, len(df_forecast) - 1)
+                fig.add_vrect(
+                    x0=df_forecast["timestamp"].iloc[best_start],
+                    x1=df_forecast["timestamp"].iloc[end_idx],
+                    fillcolor="green",
+                    opacity=0.1,
+                    layer="below",
+                    line_width=0,
+                    annotation_text="Best window",
+                    annotation_position="top left",
+                )
 
         fig.update_layout(
             yaxis=dict(title="gCO₂eq/kWh", side="left"),
@@ -390,6 +629,8 @@ if forecast_slots:
             height=400,
             hovermode="x unified",
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            plot_bgcolor="rgba(0,0,0,0)",
+            paper_bgcolor="rgba(0,0,0,0)",
         )
         st.plotly_chart(fig, use_container_width=True)
 else:
@@ -397,7 +638,7 @@ else:
 
 # ── Carbon Map ─────────────────────────────────────────────────────────────
 st.divider()
-st.subheader("🗺️ Carbon Intensity Map — Australia")
+st.markdown('<div class="section-header">🗺️ Carbon Intensity Map — Australia</div>', unsafe_allow_html=True)
 
 if source == "Electricity Maps v5":
     try:
@@ -410,9 +651,9 @@ if source == "Electricity Maps v5":
 else:
     st.info("🗺️ Map requires Electricity Maps v5 data source. Select it in the sidebar.")
 
-# ── Scheduling Results Table ──────────────────────────────────────────────
+# ── Scheduling Results ──────────────────────────────────────────────────────
 st.divider()
-st.subheader("📋 Scheduling Results")
+st.markdown('<div class="section-header">📋 Scheduling Results</div>', unsafe_allow_html=True)
 
 summary_df = pd.DataFrame(
     [
@@ -436,7 +677,6 @@ summary_df = pd.DataFrame(
 )
 st.dataframe(summary_df, use_container_width=True, hide_index=True)
 
-# Per-job details
 details = []
 for r in baseline_results:
     if r["status"] == "SCHEDULED":
@@ -449,10 +689,11 @@ if details:
     details_df = pd.DataFrame(details)
     st.dataframe(details_df, use_container_width=True, hide_index=True)
 
-# ── Footer ────────────────────────────────────────────────────────────────
+# ── Footer ──────────────────────────────────────────────────────────────────
 st.divider()
-st.caption(
-    f"Last updated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')} | "
-    f"GreenOps v2 | ISO 21031 SCI | {source} | "
-    f"t3.small K3s | Click Refresh to update data"
-)
+st.markdown("""
+<div style="text-align: center; padding: 2rem; color: #64748b; font-size: 0.875rem;">
+    <p><strong>GreenOps v3</strong> • ISO 21031 SCI • Carbon-Aware Scheduling</p>
+    <p>Built with Streamlit • Deployed on AWS K3s • Data: Open Electricity + WattTime</p>
+</div>
+""", unsafe_allow_html=True)
