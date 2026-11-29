@@ -1,13 +1,8 @@
-"""Carbon intensity map using Folium + Streamlit."""
+"""Carbon intensity map using Plotly (no extra packages needed)."""
 from dataclasses import dataclass
 from typing import List
 
-try:
-    import folium
-    from streamlit_folium import st_folium
-except ImportError:
-    folium = None
-    st_folium = None
+import plotly.graph_objects as go
 
 
 @dataclass
@@ -20,45 +15,61 @@ class RegionCarbon:
     renewable_percent: float = 0.0
 
 
-def create_carbon_map(regions: List[RegionCarbon], center_lat: float = -32.0,
-                      center_lon: float = 133.0):
-    """Create a folium map with carbon intensity markers."""
-    if folium is None:
-        return None
+def create_carbon_map(regions: List[RegionCarbon]):
+    """Create a Plotly scatter map with carbon intensity markers."""
+    intensities = [r.carbon_intensity for r in regions]
 
-    m = folium.Map(
-        location=[center_lat, center_lon],
-        zoom_start=5,
-        tiles="CartoDB positron",
+    # Color scale: green = low carbon, red = high carbon
+    color_scale = [
+        [0, "#2ecc71"],   # green for low
+        [0.5, "#f39c12"], # orange for medium
+        [1, "#e74c3c"],   # red for high
+    ]
+
+    fig = go.Figure(data=go.Scattergeo(
+        lon=[r.lon for r in regions],
+        lat=[r.lat for r in regions],
+        text=[
+            f"<b>{r.name}</b><br>"
+            f"Carbon: {r.carbon_intensity:.0f} gCO₂eq/kWh<br>"
+            f"Renewable: {r.renewable_percent:.0f}%<br>"
+            f"{'Good time to run' if r.carbon_intensity < 300 else 'High carbon'}"
+            for r in regions
+        ],
+        mode="markers",
+        marker=dict(
+            size=12,
+            color=intensities,
+            colorscale=color_scale,
+            cmin=min(intensities),
+            cmax=max(intensities),
+            colorbar=dict(title="gCO₂eq/kWh"),
+            symbol="circle",
+            line=dict(width=2, color="white"),
+        ),
+        hoverinfo="text",
+    ))
+
+    fig.update_layout(
+        title=dict(
+            text="Carbon Intensity by Australian Region",
+            font=dict(size=16),
+            x=0.5,
+        ),
+        geo=dict(
+            scope="oceania",
+            projection_type="natural earth",
+            showland=True,
+            landcolor="rgb(243, 243, 243)",
+            countrycolor="rgb(204, 204, 204)",
+            lataxis=dict(range=[-45, -10]),
+            lonaxis=dict(range=[110, 155]),
+        ),
+        height=400,
+        margin=dict(l=0, r=0, t=40, b=0),
     )
 
-    def get_color(intensity: float) -> str:
-        if intensity < 200:
-            return "green"
-        elif intensity < 400:
-            return "orange"
-        else:
-            return "red"
-
-    for region in regions:
-        color = get_color(region.carbon_intensity)
-        popup_html = f"""
-        <div style="font-family: Arial; width: 200px;">
-            <h4 style="margin: 0;">{region.name}</h4>
-            <p style="margin: 5px 0;"><b>Carbon:</b> {region.carbon_intensity:.0f} gCO₂eq/kWh</p>
-            <p style="margin: 5px 0;"><b>Renewable:</b> {region.renewable_percent:.0f}%</p>
-            <p style="margin: 5px 0; color: {'green' if region.carbon_intensity < 300 else 'red'};">
-                <b>{'Good time to run' if region.carbon_intensity < 300 else 'High carbon'}</b>
-            </p>
-        </div>
-        """
-        folium.Marker(
-            location=[region.lat, region.lon],
-            popup=folium.Popup(popup_html, max_width=250),
-            icon=folium.Icon(color=color, icon="flash", prefix="fa"),
-        ).add_to(m)
-
-    return m
+    return fig
 
 
 def get_australian_regions(em_client) -> List[RegionCarbon]:
