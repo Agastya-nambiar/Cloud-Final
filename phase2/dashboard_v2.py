@@ -1,12 +1,13 @@
 """
-GreenOps Dashboard v3 — Production Live Website Dashboard
+GreenOps Dashboard v4 — Ultra Premium Carbon-Aware Scheduling
 Features:
   - ISO 21031 SCI per job (operational + embodied)
   - Electricity Maps v5 carbon forecast (real-time)
   - Open Electricity historical grid data
+  - Light/Dark mode toggle with persistence
+  - Glassmorphism UI with gradients and animations
   - Real-time scheduling decisions
   - Auto-refresh via manual button
-  - Modern UI with custom CSS
 """
 from pathlib import Path
 import sys
@@ -40,61 +41,118 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# ── Custom CSS ──────────────────────────────────────────────────────────────
+# ── Ultra Premium CSS ───────────────────────────────────────────────────────
 st.markdown("""
 <style>
-/* Import Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 
-/* Global styles */
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
+/* Dark/Light theme variables */
+:root {
+    --bg-primary: #0f172a;
+    --bg-secondary: #1e293b;
+    --bg-tertiary: #334155;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --success: #22c55e;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --border: rgba(255,255,255,0.1);
+    --glass: rgba(255,255,255,0.05);
+    --shadow: 0 20px 25px -5px rgba(0,0,0,0.3);
 }
 
-/* Hide Streamlit branding */
+/* Light theme */
+[data-theme="light"] {
+    --bg-primary: #f8fafc;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #f1f5f9;
+    --text-primary: #0f172a;
+    --text-secondary: #64748b;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --success: #15803d;
+    --warning: #d97706;
+    --danger: #dc2626;
+    --border: rgba(0,0,0,0.1);
+    --glass: rgba(255,255,255,0.8);
+    --shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+}
+
+/* Global reset */
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+/* Hide Streamlit chrome */
 #MainMenu {visibility: hidden;}
 footer {visibility: hidden;}
 header {visibility: hidden;}
-
-/* Main container */
-.main > div {
-    padding-top: 2rem;
+.stApp {
+    background: var(--bg-primary);
 }
 
-/* Hero header */
+/* Hero section */
 .hero {
-    background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #06b6d4 100%);
-    padding: 2.5rem 2rem;
-    border-radius: 16px;
+    background: linear-gradient(135deg, #0f172a 0%, #3b82f6 50%, #06b6d4 100%);
+    padding: 3rem 2rem;
+    border-radius: 24px;
     margin-bottom: 2rem;
     color: white;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+}
+.hero::before {
+    content: "";
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
+    transform: rotate(45deg);
+    animation: shimmer 3s infinite;
+}
+@keyframes shimmer {
+    0% { transform: translateX(-100%) rotate(45deg); }
+    100% { transform: translateX(100%) rotate(45deg); }
 }
 .hero h1 {
-    font-size: 2.5rem;
-    font-weight: 700;
-    margin: 0;
+    font-size: 3rem;
+    font-weight: 800;
+    margin: 0 0 0.5rem;
     letter-spacing: -0.5px;
+    position: relative;
+    z-index: 1;
 }
 .hero p {
-    font-size: 1.1rem;
+    font-size: 1.25rem;
     margin: 0.5rem 0 0;
     opacity: 0.9;
+    position: relative;
+    z-index: 1;
 }
 
-/* Metric cards */
+/* Glass metric cards */
 .metric-card {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
     padding: 1.5rem;
     margin-bottom: 1rem;
-    backdrop-filter: blur(10px);
-    transition: transform 0.2s ease;
+    color: var(--text-primary);
+    transition: all 0.3s ease;
 }
 .metric-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+    transform: translateY(-4px);
+    box-shadow: var(--shadow);
+    border-color: var(--accent);
 }
 .metric-card h3 {
     margin: 0 0 0.5rem;
@@ -102,109 +160,143 @@ header {visibility: hidden;}
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #94a3b8;
+    color: var(--text-secondary);
 }
 .metric-card .value {
     font-size: 2.5rem;
-    font-weight: 700;
-    color: #fff;
+    font-weight: 800;
+    color: var(--text-primary);
     margin: 0;
+    line-height: 1;
 }
 .metric-card .delta {
     font-size: 0.875rem;
     font-weight: 500;
     margin-top: 0.5rem;
 }
-.metric-card .delta.positive {
-    color: #22c55e;
-}
-.metric-card .delta.negative {
-    color: #ef4444;
-}
-.metric-card .delta.neutral {
-    color: #94a3b8;
-}
+.metric-card .delta.positive { color: var(--success); }
+.metric-card .delta.negative { color: var(--danger); }
+.metric-card .delta.neutral { color: var(--text-secondary); }
 
 /* Section headers */
 .section-header {
-    font-size: 1.25rem;
+    font-size: 1.375rem;
     font-weight: 700;
-    color: #1e293b;
-    margin: 2rem 0 1rem;
+    color: var(--text-primary);
+    margin: 2.5rem 0 1.5rem;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.75rem;
 }
 .section-header::before {
     content: "";
-    width: 4px;
-    height: 24px;
+    width: 6px;
+    height: 32px;
     background: linear-gradient(135deg, #1e3a8a, #06b6d4);
-    border-radius: 2px;
+    border-radius: 4px;
 }
 
 /* Info cards */
 .info-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 16px;
     padding: 1.5rem;
     margin-bottom: 1rem;
+    color: var(--text-primary);
 }
 .info-card h3 {
     margin: 0 0 0.75rem;
     font-size: 1rem;
     font-weight: 600;
-    color: #1e293b;
+    color: var(--text-primary);
 }
 .info-card p {
     margin: 0.25rem 0;
-    color: #64748b;
+    color: var(--text-secondary);
     font-size: 0.875rem;
 }
 
 /* Sidebar styling */
 [data-testid="stSidebar"] {
-    background: #f8fafc;
-    border-right: 1px solid #e2e8f0;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
 }
 [data-testid="stSidebar"] .stSelectbox label {
     font-weight: 600;
-    color: #334155;
+    color: var(--text-primary);
     font-size: 0.875rem;
 }
 
-/* Button styling */
-.stButton > button {
-    background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
-    color: white;
-    border: none;
-    border-radius: 8px;
-    padding: 0.75rem 1.5rem;
-    font-weight: 600;
-    font-size: 0.875rem;
-    width: 100%;
-    transition: all 0.2s ease;
+/* Toggle switch */
+.toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 52px;
+    height: 28px;
+    margin: 0 auto;
 }
-.stButton > button:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 25px -5px rgba(30, 58, 138, 0.4);
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+.toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: var(--bg-tertiary);
+    transition: .4s;
+    border-radius: 28px;
+}
+.toggle-slider:before {
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 4px;
+    bottom: 4px;
+    background-color: white;
+    transition: .4s;
+    border-radius: 50%;
+}
+input:checked + .toggle-slider {
+    background-color: var(--accent);
+}
+input:checked + .toggle-slider:before {
+    transform: translateX(24px);
 }
 
-/* Plotly chart container */
+/* Chart containers */
 .js-plotly-plot {
-    border-radius: 12px;
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    background: var(--bg-secondary);
 }
 
 /* Table styling */
 .dataframe {
     border-radius: 12px;
     overflow: hidden;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    padding: 2rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    border-top: 1px solid var(--border);
+    margin-top: 2rem;
 }
 </style>
 """, unsafe_allow_html=True)
+
+# ── Theme toggle state ──────────────────────────────────────────────────────
+if "theme" not in st.session_state:
+    st.session_state.theme = "dark"
 
 # ── Imports after CSS ────────────────────────────────────────────────────────
 
@@ -245,8 +337,24 @@ def get_carbon_forecast(use_demo_flag: bool, use_oe: bool):
 
 
 # ── Sidebar configuration ───────────────────────────────────────────────────
-st.sidebar.title("🌱 GreenOps v3")
+st.sidebar.title("🌱 GreenOps v4")
 st.sidebar.caption("ISO 21031 SCI • Carbon-Aware Scheduling")
+
+# Theme toggle
+st.sidebar.markdown("### Appearance")
+theme_col1, theme_col2 = st.sidebar.columns([1, 3])
+with theme_col1:
+    theme_toggle = st.checkbox("🌙 Dark Mode", value=(st.session_state.theme == "dark"), key="theme_toggle")
+with theme_col2:
+    pass
+
+if theme_toggle != (st.session_state.theme == "dark"):
+    st.session_state.theme = "dark" if theme_toggle else "light"
+    st.rerun()
+
+# Apply theme
+theme = "dark" if st.session_state.theme == "dark" else "light"
+st.markdown(f'<div class="theme-indicator" style="display:none" data-theme="{theme}"></div>', unsafe_allow_html=True)
 
 st.sidebar.divider()
 
@@ -371,7 +479,7 @@ green_sci = [calc.calculate_sci(e) for e in green_exec]
 # ── Header ──────────────────────────────────────────────────────────────────
 st.markdown("""
 <div class="hero">
-    <h1>🌱 GreenOps v3</h1>
+    <h1>🌱 GreenOps v4</h1>
     <p>Carbon-Aware Workload Scheduling • ISO 21031 SCI • Live on AWS K3s</p>
 </div>
 """, unsafe_allow_html=True)
@@ -398,6 +506,7 @@ if forecast_slots:
     </div>
     """, unsafe_allow_html=True)
 
+    # Carbon-Free Share from Electricity Maps v5
     if source == "Electricity Maps v5":
         try:
             em = ElectricityMapsClient()
@@ -692,8 +801,8 @@ if details:
 # ── Footer ──────────────────────────────────────────────────────────────────
 st.divider()
 st.markdown("""
-<div style="text-align: center; padding: 2rem; color: #64748b; font-size: 0.875rem;">
-    <p><strong>GreenOps v3</strong> • ISO 21031 SCI • Carbon-Aware Scheduling</p>
+<div style="text-align: center; padding: 2rem; color: var(--text-secondary); font-size: 0.875rem;">
+    <p><strong>GreenOps v4</strong> • ISO 21031 SCI • Carbon-Aware Scheduling</p>
     <p>Built with Streamlit • Deployed on AWS K3s • Data: Open Electricity + WattTime</p>
 </div>
 """, unsafe_allow_html=True)
