@@ -467,7 +467,7 @@ def schedule_with_splitting(workloads: Iterable[Workload], slots: Iterable[Slot]
                 
                 for start in range(w.release_slot, w.deadline_slot - chunk_dur + 1):
                     span = range(start, start + chunk_dur)
-                    if all(i not in temp_occupied for i in span):
+                    if all(i in by_index and i not in temp_occupied for i in span):
                         avg_intensity = sum(by_index[i].carbon_intensity for i in span) / chunk_dur
                         if avg_intensity < best_intensity:
                             best_intensity = avg_intensity
