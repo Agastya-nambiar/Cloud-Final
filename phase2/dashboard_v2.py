@@ -402,7 +402,7 @@ if source == "Electricity Maps v5":
         em = ElectricityMapsClient()
         regions = get_australian_regions(em)
         m = create_carbon_map(regions)
-        if m is not None:
+        if m is not None and st_folium is not None:
             st_folium(m, width=700, height=400, key="carbon_map")
         else:
             st.warning("Map library not installed. Install: pip install folium streamlit-folium")
