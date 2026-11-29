@@ -627,3 +627,16 @@ def schedule_with_carbon_budget(workloads: Iterable[Workload],
                         "budget_remaining_g": round(tracker.remaining(), 6)})
     
     return results
+
+
+def summarize(rows: list[dict]) -> dict:
+    """Summarize scheduling results.
+    
+    Returns aggregate metrics including scheduled count, SLA misses,
+    total energy, and total carbon emissions.
+    """
+    scheduled = [r for r in rows if r["status"] == "SCHEDULED"]
+    return {"workloads": len(rows), "scheduled": len(scheduled),
+            "sla_misses": len(rows) - len(scheduled),
+            "energy_kwh": round(sum(r["energy_kwh"] for r in scheduled), 6),
+            "carbon_g": round(sum(r["carbon_g"] for r in scheduled), 6)}
