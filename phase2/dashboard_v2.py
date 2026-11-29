@@ -29,6 +29,7 @@ from data_sources.electricity_maps import (
     CarbonForecastProvider, demo_forecast_slots, ElectricityMapsClient,
 )
 from data_sources.open_electricity import fetch_nsw_intensity_series, fetch_nsw_intensity
+from data_sources.carbon_map import create_carbon_map, get_australian_regions
 
 # ── Page config ─────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -391,6 +392,24 @@ if forecast_slots:
         st.plotly_chart(fig, use_container_width=True)
 else:
     st.info("No carbon data available. Select a data source and click Refresh.")
+
+# ── Carbon Map ─────────────────────────────────────────────────────────────
+st.divider()
+st.subheader("🗺️ Carbon Intensity Map — Australia")
+
+if source == "Electricity Maps v5":
+    try:
+        em = ElectricityMapsClient()
+        regions = get_australian_regions(em)
+        m = create_carbon_map(regions)
+        if m is not None:
+            st_folium(m, width=700, height=400, key="carbon_map")
+        else:
+            st.warning("Map library not installed. Install: pip install folium streamlit-folium")
+    except Exception as exc:
+        st.warning(f"Map data unavailable: {exc}")
+else:
+    st.info("🗺️ Map requires Electricity Maps v5 data source. Select it in the sidebar.")
 
 # ── Scheduling Results Table ──────────────────────────────────────────────
 st.divider()
