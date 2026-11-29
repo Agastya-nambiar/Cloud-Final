@@ -238,7 +238,7 @@ header {visibility: hidden;}
     position: fixed !important;
     top: 80px !important;
     left: 0 !important;
-    z-index: 99999 !important;
+    z-index: 999999 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -273,6 +273,46 @@ header {visibility: hidden;}
 [data-testid="stSidebar"][aria-expanded="true"] {
     margin-left: 0 !important;
     transition: margin 0.3s ease !important;
+}
+
+/* Override Streamlit's default collapsed state */
+[data-testid="stSidebar"][aria-expanded="false"] .stMainButton {
+    visibility: hidden !important;
+}
+
+.st-emotion-cache-190aj {
+    margin-left: -20rem !important;
+}
+
+.stMainButton {
+    position: fixed !important;
+    top: 80px !important;
+    left: 0 !important;
+    z-index: 99999 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: var(--bg-secondary) !important;
+    border: 2px solid var(--border) !important;
+    border-radius: 0 8px 8px 0 !important;
+    color: var(--text-primary) !important;
+    width: 44px !important;
+    height: 44px !important;
+    cursor: pointer !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3) !important;
+}
+
+.stMainButton svg {
+    color: var(--text-primary) !important;
+    fill: var(--text-primary) !important;
+    width: 20px !important;
+    height: 20px !important;
+}
+
+.stMainButton:hover {
+    background: var(--bg-tertiary) !important;
+    border-color: var(--accent) !important;
+    transform: scale(1.05) !important;
 }
 
 /* Force show toggle when sidebar collapsed */
@@ -418,21 +458,6 @@ w_carbon = st.sidebar.slider(
     "Carbon weight",
     0.0, 5.0, 1.0, 0.1,
     help="Higher = prioritize low-carbon windows more aggressively",
-)
-w_sla = st.sidebar.slider(
-    "SLA miss penalty",
-    1.0, 20.0, 10.0, 1.0,
-    help="Higher = avoid missing deadlines at all costs",
-)
-w_util = st.sidebar.slider(
-    "Utilization weight",
-    0.0, 2.0, 0.5, 0.1,
-    help="Higher = keep resources busy, avoid idle time",
-)
-w_wait = st.sidebar.slider(
-    "Queue wait weight",
-    0.0, 1.0, 0.1, 0.05,
-    help="Higher = minimize how long jobs wait before starting",
 )
 
 st.sidebar.divider()
