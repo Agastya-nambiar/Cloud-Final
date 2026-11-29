@@ -233,6 +233,31 @@ header {visibility: hidden;}
     font-size: 0.875rem;
 }
 
+/* Ensure sidebar toggle button is visible */
+[data-testid="collapsedControl"] {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 0 8px 8px 0;
+    color: var(--text-primary) !important;
+}
+
+[data-testid="collapsedControl"] svg {
+    color: var(--text-primary) !important;
+    fill: var(--text-primary) !important;
+}
+
+[data-testid="stSidebar"][aria-expanded="false"] {
+    margin-left: -20rem !important;
+    transition: margin 0.3s ease;
+}
+
+[data-testid="stSidebar"][aria-expanded="true"] {
+    margin-left: 0 !important;
+}
+
 /* Toggle switch */
 .toggle-switch {
     position: relative;
